@@ -1,0 +1,1738 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>头马俱乐部 · 会议计时</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700;800&display=swap');
+
+        :root {
+            --bg: #0c0f1a;
+            --surface: #161a2b;
+            --surface-2: #1e2340;
+            --border: rgba(255,255,255,0.06);
+            --text: #e8eaf0;
+            --text-muted: #6b7194;
+            --accent: #6c63ff;
+            --green: #00e676;
+            --green-dim: rgba(0,230,118,0.15);
+            --yellow: #ffea00;
+            --yellow-dim: rgba(255,234,0,0.15);
+            --red: #ff1744;
+            --red-dim: rgba(255,23,68,0.15);
+            --blue: #448aff;
+            --blue-dim: rgba(68,138,255,0.15);
+            --radius: 16px;
+            --radius-sm: 10px;
+            --radius-xs: 6px;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        html, body {
+            width: 100%; height: 100%;
+            overflow: hidden;
+            position: fixed; top: 0; left: 0;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+        }
+
+        body {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .app {
+            width: 100%; height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        .top-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 10px 20px;
+            background: var(--surface);
+            border-bottom: 1px solid var(--border);
+            flex-shrink: 0;
+            gap: 12px;
+        }
+
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .brand-icon {
+            width: 32px; height: 32px;
+            background: linear-gradient(135deg, var(--accent), #a855f7);
+            border-radius: var(--radius-xs);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 16px;
+        }
+
+        .brand-text {
+            font-weight: 700;
+            font-size: 15px;
+            letter-spacing: -0.3px;
+        }
+
+        .brand-sub {
+            font-size: 11px;
+            color: var(--text-muted);
+            font-weight: 400;
+        }
+
+        .meeting-timer {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+        }
+
+        .meeting-clock {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 6px 14px;
+            background: var(--surface-2);
+            border-radius: var(--radius-xs);
+            border: 1px solid var(--border);
+        }
+
+        .meeting-clock .label {
+            font-size: 11px;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .meeting-clock .value {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 15px;
+            font-weight: 700;
+            color: var(--text);
+            min-width: 70px;
+        }
+
+        .meeting-actions {
+            display: flex;
+            gap: 6px;
+        }
+
+        .btn-sm {
+            padding: 6px 14px;
+            border: none;
+            border-radius: var(--radius-xs);
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+            font-family: inherit;
+        }
+
+        .btn-sm:active { transform: scale(0.96); }
+
+        .btn-sm.green { background: var(--green); color: #0c0f1a; }
+        .btn-sm.green:hover { box-shadow: 0 0 16px rgba(0,230,118,0.3); }
+        .btn-sm.red { background: var(--red); color: white; }
+        .btn-sm.red:hover { box-shadow: 0 0 16px rgba(255,23,68,0.3); }
+        .btn-sm.ghost {
+            background: var(--surface-2);
+            color: var(--text-muted);
+            border: 1px solid var(--border);
+        }
+        .btn-sm.ghost:hover { color: var(--text); border-color: rgba(255,255,255,0.15); }
+
+        .nav-tabs {
+            display: flex;
+            padding: 0 20px;
+            background: var(--surface);
+            border-bottom: 1px solid var(--border);
+            flex-shrink: 0;
+            gap: 2px;
+        }
+
+        .nav-tab {
+            padding: 10px 20px;
+            border: none;
+            background: none;
+            color: var(--text-muted);
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+            position: relative;
+            font-family: inherit;
+        }
+
+        .nav-tab:hover { color: var(--text); }
+
+        .nav-tab.active {
+            color: var(--text);
+        }
+
+        .nav-tab.active::after {
+            content: '';
+            position: absolute;
+            bottom: 0; left: 20px; right: 20px;
+            height: 2px;
+            background: var(--accent);
+            border-radius: 2px 2px 0 0;
+        }
+
+        .main {
+            flex: 1;
+            overflow: hidden;
+            position: relative;
+        }
+
+        .tab-panel {
+            display: none;
+            width: 100%; height: 100%;
+            overflow: hidden;
+        }
+
+        .tab-panel.active {
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* ===== AGENDA TAB ===== */
+        .agenda-panel {
+            padding: 16px 20px;
+            gap: 12px;
+            overflow: hidden;
+        }
+
+        .agenda-toolbar {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-shrink: 0;
+        }
+
+        .btn {
+            padding: 8px 18px;
+            border: none;
+            border-radius: var(--radius-sm);
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+            font-family: inherit;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .btn:active { transform: scale(0.97); }
+
+        .btn-primary {
+            background: var(--accent);
+            color: white;
+        }
+        .btn-primary:hover { box-shadow: 0 0 20px rgba(108,99,255,0.35); }
+
+        .btn-outline {
+            background: transparent;
+            color: var(--text-muted);
+            border: 1px solid var(--border);
+        }
+        .btn-outline:hover { color: var(--text); border-color: rgba(255,255,255,0.2); }
+
+        .agenda-meta {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-left: auto;
+        }
+
+        .duration-input-group {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            padding: 4px;
+            background: var(--surface-2);
+            border-radius: var(--radius-xs);
+            border: 1px solid var(--border);
+        }
+
+        .duration-input-group label {
+            font-size: 11px;
+            color: var(--text-muted);
+            padding: 0 8px;
+            white-space: nowrap;
+        }
+
+        .duration-input-group input {
+            width: 60px;
+            padding: 4px 8px;
+            background: var(--bg);
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            color: var(--text);
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 13px;
+            text-align: center;
+        }
+
+        .duration-input-group input:focus {
+            outline: none;
+            border-color: var(--accent);
+        }
+
+        .duration-input-group .btn-sm { padding: 4px 10px; font-size: 11px; }
+
+        .agenda-table-wrap {
+            flex: 1;
+            overflow: auto;
+            border-radius: var(--radius);
+            border: 1px solid var(--border);
+            background: var(--surface);
+        }
+
+        .agenda-table-wrap::-webkit-scrollbar { width: 4px; }
+        .agenda-table-wrap::-webkit-scrollbar-track { background: transparent; }
+        .agenda-table-wrap::-webkit-scrollbar-thumb { background: var(--surface-2); border-radius: 2px; }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        th {
+            position: sticky; top: 0;
+            padding: 10px 14px;
+            font-size: 11px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            color: var(--text-muted);
+            background: var(--surface-2);
+            text-align: left;
+            border-bottom: 1px solid var(--border);
+        }
+
+        td {
+            padding: 10px 14px;
+            font-size: 13px;
+            border-bottom: 1px solid var(--border);
+            color: var(--text);
+        }
+
+        tr:last-child td { border-bottom: none; }
+        tr:hover td { background: rgba(255,255,255,0.02); }
+
+        .cat-badge {
+            display: inline-block;
+            padding: 2px 10px;
+            border-radius: 20px;
+            font-size: 11px;
+            font-weight: 600;
+            background: var(--surface-2);
+            color: var(--accent);
+            border: 1px solid rgba(108,99,255,0.2);
+        }
+
+        .btn-del {
+            padding: 4px 12px;
+            background: transparent;
+            border: 1px solid rgba(255,23,68,0.3);
+            color: var(--red);
+            border-radius: var(--radius-xs);
+            font-size: 12px;
+            cursor: pointer;
+            transition: all 0.2s;
+            font-family: inherit;
+        }
+        .btn-del:hover { background: var(--red-dim); }
+
+        .empty-state {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 40px;
+            color: var(--text-muted);
+            font-size: 14px;
+            gap: 8px;
+        }
+
+        .empty-state .icon { font-size: 32px; opacity: 0.4; }
+
+        /* ===== TIMER TAB ===== */
+        .timer-panel {
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+            position: relative;
+        }
+
+        .speech-card {
+            width: 100%;
+            max-width: 680px;
+            height: 100%;
+            max-height: calc(100vh - 140px);
+            display: flex;
+            flex-direction: column;
+            border-radius: var(--radius);
+            background: var(--surface);
+            border: 1px solid var(--border);
+            overflow: hidden;
+            transition: background 0.4s, border-color 0.4s, box-shadow 0.4s;
+        }
+
+        .speech-card.signal-green {
+            background: linear-gradient(160deg, #0a2e1a 0%, #0d3d22 40%, #0a2e1a 100%);
+            border-color: rgba(0,230,118,0.3);
+            box-shadow: 0 0 60px rgba(0,230,118,0.1), inset 0 0 60px rgba(0,230,118,0.03);
+        }
+
+        .speech-card.signal-yellow {
+            background: linear-gradient(160deg, #2e2a0a 0%, #3d350d 40%, #2e2a0a 100%);
+            border-color: rgba(255,234,0,0.3);
+            box-shadow: 0 0 60px rgba(255,234,0,0.1), inset 0 0 60px rgba(255,234,0,0.03);
+        }
+
+        .speech-card.signal-red {
+            background: linear-gradient(160deg, #2e0a0f 0%, #3d0d15 40%, #2e0a0f 100%);
+            border-color: rgba(255,23,68,0.3);
+            box-shadow: 0 0 60px rgba(255,23,68,0.15), inset 0 0 60px rgba(255,23,68,0.05);
+            animation: cardPulse 0.6s ease-in-out infinite;
+        }
+
+        .speech-card.signal-blue {
+            background: linear-gradient(160deg, #0a1a2e 0%, #0d253d 40%, #0a1a2e 100%);
+            border-color: rgba(68,138,255,0.3);
+            box-shadow: 0 0 60px rgba(68,138,255,0.1), inset 0 0 60px rgba(68,138,255,0.03);
+        }
+
+        @keyframes cardPulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.88; }
+        }
+
+        .card-progress {
+            padding: 12px 20px 0;
+            flex-shrink: 0;
+        }
+
+        .progress-row {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .progress-track {
+            flex: 1;
+            height: 4px;
+            background: rgba(255,255,255,0.06);
+            border-radius: 2px;
+            overflow: hidden;
+        }
+
+        .progress-fill {
+            height: 100%;
+            background: var(--accent);
+            border-radius: 2px;
+            transition: width 0.5s ease;
+        }
+
+        .progress-text {
+            font-size: 12px;
+            color: var(--text-muted);
+            font-weight: 600;
+            white-space: nowrap;
+        }
+
+        .card-body {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 16px 20px;
+            gap: 16px;
+        }
+
+        .card-header {
+            text-align: center;
+        }
+
+        .card-category {
+            display: inline-block;
+            padding: 3px 14px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: 600;
+            background: rgba(108,99,255,0.12);
+            color: var(--accent);
+            border: 1px solid rgba(108,99,255,0.2);
+            margin-bottom: 8px;
+        }
+
+        .card-name {
+            font-size: 26px;
+            font-weight: 800;
+            letter-spacing: -0.5px;
+        }
+
+        .card-time-area {
+            text-align: center;
+        }
+
+        .remaining-label {
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            color: var(--text-muted);
+            margin-bottom: 6px;
+        }
+
+        .remaining-value {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 72px;
+            font-weight: 800;
+            letter-spacing: -2px;
+            line-height: 1;
+            transition: color 0.3s;
+        }
+
+        .remaining-value.clr-default { color: var(--text); }
+        .remaining-value.clr-green { color: var(--green); text-shadow: 0 0 40px rgba(0,230,118,0.3); }
+        .remaining-value.clr-yellow { color: var(--yellow); text-shadow: 0 0 40px rgba(255,234,0,0.3); }
+        .remaining-value.clr-red { color: var(--red); text-shadow: 0 0 40px rgba(255,23,68,0.3); animation: textPulse 0.6s ease-in-out infinite; }
+        .remaining-value.clr-blue { color: var(--blue); text-shadow: 0 0 40px rgba(68,138,255,0.3); }
+
+        @keyframes textPulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.6; }
+        }
+
+        .time-stats {
+            display: flex;
+            gap: 32px;
+            justify-content: center;
+        }
+
+        .time-stat {
+            text-align: center;
+        }
+
+        .time-stat .ts-label {
+            font-size: 10px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            color: var(--text-muted);
+            margin-bottom: 4px;
+        }
+
+        .time-stat .ts-value {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 18px;
+            font-weight: 700;
+            color: var(--text);
+        }
+
+        .signal-row {
+            display: flex;
+            gap: 20px;
+            justify-content: center;
+        }
+
+        .signal-dot {
+            width: 48px; height: 48px;
+            border-radius: 50%;
+            opacity: 0.15;
+            transition: all 0.3s;
+            position: relative;
+        }
+
+        .signal-dot.s-green { background: radial-gradient(circle, #69f0ae, var(--green)); }
+        .signal-dot.s-yellow { background: radial-gradient(circle, #fff176, var(--yellow)); }
+        .signal-dot.s-red { background: radial-gradient(circle, #ff8a80, var(--red)); }
+        .signal-dot.s-blue { background: radial-gradient(circle, #82b1ff, var(--blue)); }
+
+        .signal-dot.lit {
+            opacity: 1;
+            transform: scale(1.15);
+            box-shadow: 0 0 24px currentColor, 0 0 48px currentColor;
+        }
+        .signal-dot.s-green.lit { color: var(--green); }
+        .signal-dot.s-yellow.lit { color: var(--yellow); }
+        .signal-dot.s-red.lit { color: var(--red); }
+        .signal-dot.s-blue.lit { color: var(--blue); }
+
+        .signal-dot.flash {
+            animation: dotFlash 0.4s ease-in-out infinite;
+        }
+
+        @keyframes dotFlash {
+            0%, 100% { opacity: 1; transform: scale(1.15); }
+            50% { opacity: 0.3; transform: scale(1); }
+        }
+
+        .card-actions {
+            display: flex;
+            gap: 12px;
+            justify-content: center;
+        }
+
+        .btn-lg {
+            padding: 12px 40px;
+            border: none;
+            border-radius: var(--radius-sm);
+            font-size: 16px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.2s;
+            font-family: inherit;
+        }
+
+        .btn-lg:active { transform: scale(0.97); }
+
+        .btn-lg.btn-start {
+            background: var(--green);
+            color: #0c0f1a;
+        }
+        .btn-lg.btn-start:hover { box-shadow: 0 0 24px rgba(0,230,118,0.35); }
+
+        .btn-lg.btn-stop {
+            background: var(--red);
+            color: white;
+        }
+        .btn-lg.btn-stop:hover { box-shadow: 0 0 24px rgba(255,23,68,0.35); }
+
+        .btn-lg.btn-done {
+            background: var(--surface-2);
+            color: var(--text-muted);
+            cursor: default;
+        }
+
+        /* ===== ANALYSIS TAB ===== */
+        .analysis-panel {
+            padding: 16px 20px;
+            gap: 12px;
+            overflow: auto;
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 10px;
+            flex-shrink: 0;
+        }
+
+        .stat-card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            padding: 14px;
+            text-align: center;
+        }
+
+        .stat-card .sc-value {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 24px;
+            font-weight: 800;
+            color: var(--accent);
+        }
+
+        .stat-card .sc-label {
+            font-size: 11px;
+            color: var(--text-muted);
+            margin-top: 4px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .chart-wrap {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 16px;
+            flex-shrink: 0;
+        }
+
+        .chart-title {
+            font-size: 13px;
+            font-weight: 600;
+            margin-bottom: 12px;
+            color: var(--text-muted);
+        }
+
+        .chart-bars {
+            display: flex;
+            align-items: stretch;
+            gap: 8px;
+            height: 160px;
+        }
+
+        .bar-col {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            min-width: 0;
+        }
+
+        .bar-area {
+            flex: 1;
+            display: flex;
+            align-items: flex-end;
+            justify-content: center;
+        }
+
+        .bar-fill {
+            width: 100%;
+            max-width: 36px;
+            border-radius: 4px 4px 0 0;
+            transition: height 0.5s;
+            position: relative;
+        }
+
+        .bar-fill.over { background: linear-gradient(180deg, #ff5252, var(--red)); }
+        .bar-fill.reasonable { background: linear-gradient(180deg, #ffd740, var(--yellow)); }
+        .bar-fill.under { background: linear-gradient(180deg, #69f0ae, var(--green)); }
+
+        .bar-plan-line {
+            position: absolute;
+            bottom: 0;
+            left: -4px;
+            right: -4px;
+            height: 2px;
+            background: rgba(255,255,255,0.5);
+            border-radius: 1px;
+        }
+
+        .chart-legend {
+            display: flex;
+            gap: 16px;
+            justify-content: center;
+            padding: 8px 0;
+            flex-shrink: 0;
+        }
+
+        .chart-legend-item {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 12px;
+            color: var(--text-muted);
+        }
+
+        .chart-legend-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 2px;
+        }
+
+        .chart-legend-dot.l-over { background: var(--red); }
+        .chart-legend-dot.l-reasonable { background: var(--yellow); }
+        .chart-legend-dot.l-under { background: var(--green); }
+
+        .bar-name {
+            font-size: 10px;
+            color: var(--text-muted);
+            padding-top: 6px;
+            text-align: center;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+
+        .analysis-items {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .a-item {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 12px 16px;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+        }
+
+        .a-icon { font-size: 20px; }
+        .a-title { font-size: 14px; font-weight: 600; }
+        .a-desc { font-size: 12px; color: var(--text-muted); }
+
+        /* ===== MODAL ===== */
+        .modal-overlay {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(0,0,0,0.7);
+            backdrop-filter: blur(8px);
+            z-index: 100;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .modal-overlay.open { display: flex; }
+
+        .modal {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 28px;
+            width: 90%;
+            max-width: 440px;
+            animation: modalIn 0.25s ease;
+        }
+
+        @keyframes modalIn {
+            from { opacity: 0; transform: translateY(12px) scale(0.97); }
+            to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+
+        .modal h3 {
+            font-size: 18px;
+            font-weight: 700;
+            margin-bottom: 20px;
+        }
+
+        .field {
+            margin-bottom: 16px;
+        }
+
+        .field label {
+            display: block;
+            font-size: 12px;
+            font-weight: 600;
+            color: var(--text-muted);
+            margin-bottom: 6px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .field input,
+        .field select {
+            width: 100%;
+            padding: 10px 14px;
+            background: var(--bg);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-xs);
+            color: var(--text);
+            font-size: 14px;
+            font-family: inherit;
+            transition: border-color 0.2s;
+        }
+
+        .field input:focus,
+        .field select:focus {
+            outline: none;
+            border-color: var(--accent);
+        }
+
+        .field select option { background: var(--surface); }
+
+        .field .hint {
+            font-size: 11px;
+            color: var(--text-muted);
+            margin-top: 4px;
+        }
+
+        .modal-actions {
+            display: flex;
+            gap: 10px;
+            margin-top: 20px;
+        }
+
+        .modal-actions .btn { flex: 1; justify-content: center; }
+
+        .btn-save {
+            background: var(--accent);
+            color: white;
+        }
+        .btn-save:hover { box-shadow: 0 0 20px rgba(108,99,255,0.35); }
+
+        .btn-cancel {
+            background: var(--surface-2);
+            color: var(--text-muted);
+            border: 1px solid var(--border);
+        }
+        .btn-cancel:hover { color: var(--text); }
+
+        /* ===== RESPONSIVE ===== */
+        @media (max-width: 768px) {
+            .stats-grid { grid-template-columns: repeat(2, 1fr); }
+            .remaining-value { font-size: 48px; letter-spacing: -1px; }
+            .brand-text { display: none; }
+            .brand-sub { display: none; }
+            .top-bar { padding: 8px 12px; gap: 8px; }
+            .meeting-timer { gap: 6px; }
+            .meeting-clock .value { font-size: 14px; }
+            .nav-tabs { padding: 0 8px; }
+            .nav-tab { padding: 10px 8px; font-size: 13px; }
+            .agenda-toolbar { flex-wrap: wrap; gap: 6px; padding: 8px 12px; }
+            .agenda-toolbar .btn { font-size: 12px; padding: 6px 10px; }
+            .speech-card { max-width: 100%; border-radius: 12px; }
+            .card-body { padding: 16px 12px; gap: 12px; }
+            .card-header { gap: 4px; }
+            .card-category { font-size: 11px; padding: 2px 8px; }
+            .card-name { font-size: 16px; }
+            .remaining-label { font-size: 11px; }
+            .time-stats { gap: 12px; }
+            .signal-dot { width: 36px; height: 36px; }
+            .signal-row { gap: 12px; }
+            .btn-lg { font-size: 15px; padding: 10px 24px; }
+            .modal { margin: 12px; max-height: 90vh; overflow-y: auto; }
+            .field input, .field select { font-size: 16px; }
+            .chart-wrap { height: 140px; }
+            .bar-name { font-size: 9px; }
+            .agenda-table th, .agenda-table td { padding: 6px 4px; font-size: 12px; }
+        }
+
+        @media (max-width: 480px) {
+            .remaining-value { font-size: 40px; }
+            .top-bar { padding: 6px 8px; }
+            .meeting-actions { gap: 4px; }
+            .btn-sm { font-size: 11px; padding: 3px 6px; }
+            .nav-tab { font-size: 12px; padding: 8px 6px; }
+            .card-body { padding: 12px 8px; gap: 8px; }
+            .card-name { font-size: 14px; }
+            .signal-dot { width: 30px; height: 30px; }
+            .signal-row { gap: 8px; }
+            .btn-lg { font-size: 14px; padding: 8px 20px; }
+            .time-stats { gap: 8px; }
+            .ts-label { font-size: 10px; }
+            .ts-value { font-size: 12px; }
+            .stats-grid { grid-template-columns: repeat(2, 1fr); gap: 8px; }
+            .stat-card { padding: 10px; }
+            .sc-value { font-size: 16px; }
+            .sc-label { font-size: 10px; }
+            .chart-wrap { height: 120px; }
+            .agenda-table th, .agenda-table td { padding: 4px 2px; font-size: 11px; }
+            .cat-badge { font-size: 10px; padding: 2px 6px; }
+            .modal { margin: 8px; padding: 16px; }
+            .modal h3 { font-size: 16px; }
+        }
+    </style>
+</head>
+<body>
+    <div class="app">
+        <div class="top-bar">
+            <div class="brand">
+                <div class="brand-icon">⏱</div>
+                <div>
+                    <div class="brand-text">头马计时</div>
+                    <div class="brand-sub">Toastmasters Timer</div>
+                </div>
+            </div>
+            <div class="meeting-timer">
+                <div class="meeting-clock">
+                    <span class="label">会议</span>
+                    <span class="value" id="meeting-time">00:00:00</span>
+                </div>
+                <div class="meeting-actions">
+                    <button class="btn-sm green" onclick="startMeeting()">开始</button>
+                    <button class="btn-sm red" onclick="stopMeeting()">结束</button>
+                    <button class="btn-sm ghost" onclick="resetMeeting()">重置</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="nav-tabs">
+            <button class="nav-tab active" onclick="switchTab('agenda')">议程管理</button>
+            <button class="nav-tab" onclick="switchTab('timer')">会议计时</button>
+            <button class="nav-tab" onclick="switchTab('analysis')">时间分析</button>
+        </div>
+
+        <div class="main">
+            <div id="panel-agenda" class="tab-panel active agenda-panel">
+                <div class="agenda-toolbar">
+                    <button class="btn btn-primary" onclick="openModal()">+ 添加议程</button>
+                    <label class="btn btn-outline" for="file-input">导入议程</label>
+                    <input type="file" id="file-input" accept=".csv" style="display:none">
+                    <button class="btn btn-outline" onclick="downloadTemplate()">下载模板</button>
+                    <div class="agenda-meta">
+                        <div class="duration-input-group">
+                            <label>计划时长(分)</label>
+                            <input type="number" id="meeting-duration-input" min="1" max="480" placeholder="60">
+                            <button class="btn-sm ghost" onclick="saveMeetingDuration()">保存</button>
+                        </div>
+                    </div>
+                </div>
+                <div class="agenda-table-wrap">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th style="width:40px">#</th>
+                                <th>演讲人</th>
+                                <th>主题</th>
+                                <th>分类</th>
+                                <th style="width:80px">时长</th>
+                                <th style="width:60px">操作</th>
+                            </tr>
+                        </thead>
+                        <tbody id="agenda-body">
+                            <tr><td colspan="5">
+                                <div class="empty-state">
+                                    <div class="icon">📋</div>
+                                    <div>暂无议程，点击「添加议程」开始</div>
+                                </div>
+                            </td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div id="panel-timer" class="tab-panel timer-panel">
+                <div class="speech-card" id="speech-card">
+                    <div id="timer-empty" class="empty-state" style="height:100%">
+                        <div class="icon">⏱️</div>
+                        <div>请先在「议程管理」中添加议程</div>
+                    </div>
+                </div>
+            </div>
+
+            <div id="panel-analysis" class="tab-panel analysis-panel">
+                <div style="display:flex;align-items:center;gap:10px;flex-shrink:0;flex-wrap:wrap">
+                    <button class="btn btn-primary" onclick="generateAnalysis()">生成分析报告</button>
+                    <button class="btn btn-outline" onclick="exportReport()">导出用时报告</button>
+                </div>
+                <div class="stats-grid" id="stats-grid">
+                    <div class="stat-card"><div class="sc-value" id="stat-total">--:--</div><div class="sc-label">总时长</div></div>
+                    <div class="stat-card"><div class="sc-value" id="stat-scheduled">--:--</div><div class="sc-label">计划时长</div></div>
+                    <div class="stat-card"><div class="sc-value" id="stat-overtime">0</div><div class="sc-label">超时项目</div></div>
+                    <div class="stat-card"><div class="sc-value" id="stat-under">0</div><div class="sc-label">富裕项目</div></div>
+                </div>
+                <div class="chart-wrap">
+                    <div class="chart-title">时间使用分布</div>
+                    <div class="chart-legend" id="chart-legend"></div>
+                    <div class="chart-bars" id="chart-bars"></div>
+                </div>
+                <div class="analysis-items" id="analysis-list">
+                    <div class="empty-state" style="padding:20px">
+                        <div>点击「生成分析报告」查看结果</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="modal-overlay">
+        <div class="modal">
+            <h3>添加演讲议程</h3>
+            <div class="field">
+                <label>演讲人姓名</label>
+                <input type="text" id="speaker-name" placeholder="输入姓名">
+            </div>
+            <div class="field">
+                <label>演讲主题</label>
+                <input type="text" id="speech-topic" placeholder="输入演讲主题">
+            </div>
+            <div class="field">
+                <label>演讲分类</label>
+                <div style="display:flex;gap:8px">
+                    <select id="speech-category" style="flex:1" onchange="toggleCustomCategory()">
+                        <option value="prepared">备稿演讲</option>
+                        <option value="impromptu">即兴演讲</option>
+                        <option value="evaluation">评估演讲</option>
+                        <option value="tabletopics">Table Topics</option>
+                        <option value="role">角色报告</option>
+                        <option value="other">其他</option>
+                        <option value="__custom">自定义...</option>
+                    </select>
+                    <input type="text" id="custom-category" placeholder="输入自定义分类" style="flex:1;display:none">
+                </div>
+            </div>
+            <div class="field">
+                <label>时长（分钟）</label>
+                <input type="number" id="speech-duration" min="1" max="120" value="5">
+            </div>
+            <div class="field">
+                <label>前置提醒（剩余秒数，逗号分隔）</label>
+                <input type="text" id="custom-reminders" placeholder="例如：300,180">
+                <div class="hint">仅添加前置提醒颜色牌，不改变原有绿/黄/红阈值和响铃规则</div>
+            </div>
+            <div class="modal-actions">
+                <button class="btn btn-cancel" onclick="closeModal()">取消</button>
+                <button class="btn btn-save" onclick="saveAgenda()">保存</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let agendaList = [];
+        let currentSpeechIndex = -1;
+        let meetingTimer = null;
+        let speechTimer = null;
+        let meetingStartTime = 0;
+        let meetingTotalSeconds = 0;
+        let speechStartTime = 0;
+        let speechElapsedSeconds = 0;
+        let speechRecords = [];
+        let meetingPlannedDuration = 0;
+        let meetingStartTimestamp = null;
+
+        const categoryLabels = {
+            prepared: '备稿演讲',
+            impromptu: '即兴演讲',
+            evaluation: '评估演讲',
+            tabletopics: 'Table Topics',
+            role: '角色报告',
+            other: '其他'
+        };
+
+        function switchTab(name) {
+            document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
+            document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+            document.querySelector(`.nav-tab[onclick="switchTab('${name}')"]`).classList.add('active');
+            document.getElementById(`panel-${name}`).classList.add('active');
+            if (name === 'timer') renderSpeechCard();
+        }
+
+        function openModal() {
+            document.getElementById('modal-overlay').classList.add('open');
+        }
+
+        function closeModal() {
+            document.getElementById('modal-overlay').classList.remove('open');
+            document.getElementById('speaker-name').value = '';
+            document.getElementById('speech-topic').value = '';
+            document.getElementById('speech-category').value = 'prepared';
+            document.getElementById('custom-category').style.display = 'none';
+            document.getElementById('custom-category').value = '';
+            document.getElementById('speech-duration').value = '5';
+            document.getElementById('custom-reminders').value = '';
+        }
+
+        function toggleCustomCategory() {
+            const sel = document.getElementById('speech-category');
+            const custom = document.getElementById('custom-category');
+            custom.style.display = sel.value === '__custom' ? 'block' : 'none';
+        }
+
+        function saveAgenda() {
+            const name = document.getElementById('speaker-name').value.trim();
+            const topic = document.getElementById('speech-topic').value.trim();
+            const sel = document.getElementById('speech-category').value;
+            const customCat = document.getElementById('custom-category').value.trim();
+            const category = sel === '__custom' ? (customCat || '自定义') : sel;
+            const duration = parseInt(document.getElementById('speech-duration').value);
+            const customInput = document.getElementById('custom-reminders').value.trim();
+
+            if (!name) { alert('请输入演讲人姓名'); return; }
+            if (isNaN(duration) || duration <= 0) { alert('请输入有效时长'); return; }
+
+            let customReminders = [];
+            if (customInput) {
+                customReminders = customInput.split(',')
+                    .map(s => parseInt(s.trim()))
+                    .filter(n => !isNaN(n) && n > 0)
+                    .sort((a, b) => b - a);
+            }
+
+            agendaList.push({
+                id: Date.now(),
+                name,
+                topic,
+                category,
+                duration,
+                customReminders,
+                actualDuration: 0,
+                status: 'pending',
+                bellRang: false,
+                customRemindersTriggered: [],
+                greenStartTime: null,
+                yellowStartTime: null
+            });
+
+            renderAgendaTable();
+            closeModal();
+        }
+
+        function deleteAgenda(id) {
+            agendaList = agendaList.filter(item => item.id !== id);
+            renderAgendaTable();
+        }
+
+        function renderAgendaTable() {
+            const tbody = document.getElementById('agenda-body');
+            if (agendaList.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="6"><div class="empty-state"><div class="icon">📋</div><div>暂无议程，点击「添加议程」开始</div></div></td></tr>';
+                return;
+            }
+            tbody.innerHTML = agendaList.map((item, i) => `
+                <tr>
+                    <td style="color:var(--text-muted)">${i + 1}</td>
+                    <td style="font-weight:600">${item.name}</td>
+                    <td style="color:var(--text-muted);font-size:12px;max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${item.topic || '-'}</td>
+                    <td><span class="cat-badge">${categoryLabels[item.category] || item.category}</span></td>
+                    <td style="font-family:'JetBrains Mono',monospace;font-weight:600">${item.duration} 分钟</td>
+                    <td><button class="btn-del" onclick="deleteAgenda(${item.id})">删除</button></td>
+                </tr>
+            `).join('');
+        }
+
+        function downloadTemplate() {
+            let csv = '\uFEFF';
+            csv += '演讲人姓名,演讲主题,演讲分类,时长(分钟),前置提醒(秒,逗号分隔)\n';
+            csv += '张三,破冰演讲,备稿演讲,4,\n';
+            csv += '李四,即兴演讲1,即兴演讲,2,\n';
+            csv += '王五,评估报告,评估演讲,3,\n';
+            csv += '赵六,备稿演讲2,备稿演讲,7,300,180\n';
+            csv += '\n';
+            csv += '分类选项：备稿演讲 / 即兴演讲 / 评估演讲 / Table Topics / 角色报告 / 其他 / (自定义)\n';
+            csv += '前置提醒：仅添加前置提醒颜色牌，不改变原有绿/黄/红阈值和响铃规则\n';
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = '议程导入模板.csv';
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+
+        document.getElementById('file-input').addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(ev) {
+                const text = ev.target.result.replace(/^\uFEFF/, '');
+                const lines = text.split(/\r?\n/).filter(l => l.trim());
+                if (lines.length < 2) {
+                    alert('CSV文件内容为空或格式不正确');
+                    return;
+                }
+
+                const header = lines[0].split(',').map(h => h.trim());
+                const nameIdx = header.findIndex(h => h.includes('姓名') || h.includes('演讲人'));
+                const topicIdx = header.findIndex(h => h.includes('主题'));
+                const catIdx = header.findIndex(h => h.includes('分类'));
+                const durIdx = header.findIndex(h => h.includes('时长'));
+                const remindIdx = header.findIndex(h => h.includes('提醒') || h.includes('remind'));
+
+                if (nameIdx === -1 || durIdx === -1) {
+                    alert('CSV格式不正确，请确保包含"演讲人姓名"和"时长"列');
+                    return;
+                }
+
+                let count = 0;
+                for (let i = 1; i < lines.length; i++) {
+                    const cols = parseCSVLine(lines[i]);
+                    if (cols.length <= Math.max(nameIdx, durIdx)) continue;
+
+                    const name = (cols[nameIdx] || '').trim();
+                    const duration = parseInt((cols[durIdx] || '').trim());
+                    if (!name || isNaN(duration) || duration <= 0) continue;
+
+                    const topic = topicIdx !== -1 ? (cols[topicIdx] || '').trim() : '';
+                    let category = catIdx !== -1 ? (cols[catIdx] || '').trim() : 'other';
+
+                    const catMap = {
+                        '备稿演讲': 'prepared', '即兴演讲': 'impromptu', '评估演讲': 'evaluation',
+                        'Table Topics': 'tabletopics', '角色报告': 'role', '其他': 'other'
+                    };
+                    if (catMap[category]) category = catMap[category];
+
+                    let customReminders = [];
+                    if (remindIdx !== -1 && cols[remindIdx]) {
+                        customReminders = cols[remindIdx].split(/[，,;；]/)
+                            .map(s => parseInt(s.trim()))
+                            .filter(n => !isNaN(n) && n > 0)
+                            .sort((a, b) => b - a);
+                    }
+
+                    agendaList.push({
+                        id: Date.now() + i,
+                        name, topic, category, duration, customReminders,
+                        actualDuration: 0, status: 'pending', bellRang: false,
+                        customRemindersTriggered: [], greenStartTime: null, yellowStartTime: null
+                    });
+                    count++;
+                }
+
+                renderAgendaTable();
+                alert(`成功导入 ${count} 条议程`);
+            };
+            reader.readAsText(file, 'utf-8');
+            e.target.value = '';
+        });
+
+        function parseCSVLine(line) {
+            const result = [];
+            let current = '';
+            let inQuotes = false;
+            for (let i = 0; i < line.length; i++) {
+                const ch = line[i];
+                if (ch === '"') {
+                    inQuotes = !inQuotes;
+                } else if (ch === ',' && !inQuotes) {
+                    result.push(current);
+                    current = '';
+                } else {
+                    current += ch;
+                }
+            }
+            result.push(current);
+            return result;
+        }
+
+        function saveMeetingDuration() {
+            const val = parseInt(document.getElementById('meeting-duration-input').value);
+            if (!isNaN(val) && val > 0) {
+                meetingPlannedDuration = val;
+                alert(`会议计划时长已设置为 ${val} 分钟`);
+            } else {
+                alert('请输入有效的会议时长');
+            }
+        }
+
+        function formatTime(seconds) {
+            const neg = seconds < 0;
+            const abs = Math.abs(seconds);
+            const m = Math.floor(abs / 60);
+            const s = abs % 60;
+            return `${neg ? '-' : ''}${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
+        }
+
+        function formatTotalTime(seconds) {
+            const h = Math.floor(seconds / 3600);
+            const m = Math.floor((seconds % 3600) / 60);
+            const s = seconds % 60;
+            return `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
+        }
+
+        function startMeeting() {
+            if (meetingTimer) return;
+            meetingStartTime = Date.now();
+            meetingStartTimestamp = new Date();
+            meetingTimer = setInterval(() => {
+                meetingTotalSeconds = Math.floor((Date.now() - meetingStartTime) / 1000);
+                document.getElementById('meeting-time').textContent = formatTotalTime(meetingTotalSeconds);
+            }, 1000);
+        }
+
+        function stopMeeting() {
+            if (meetingTimer) {
+                clearInterval(meetingTimer);
+                meetingTimer = null;
+            }
+        }
+
+        function resetMeeting() {
+            stopMeeting();
+            if (speechTimer) {
+                clearInterval(speechTimer);
+                speechTimer = null;
+            }
+            meetingTotalSeconds = 0;
+            document.getElementById('meeting-time').textContent = '00:00:00';
+            agendaList.forEach(item => {
+                item.status = 'pending';
+                item.actualDuration = 0;
+                item.bellRang = false;
+                item.customRemindersTriggered = [];
+                item.greenStartTime = null;
+                item.yellowStartTime = null;
+            });
+            speechRecords = [];
+            currentSpeechIndex = -1;
+            speechElapsedSeconds = 0;
+            renderSpeechCard();
+        }
+
+        function renderSpeechCard() {
+            const card = document.getElementById('speech-card');
+
+            if (agendaList.length === 0) {
+                card.className = 'speech-card';
+                card.innerHTML = '<div class="empty-state" style="height:100%"><div class="icon">⏱️</div><div>请先在「议程管理」中添加议程</div></div>';
+                return;
+            }
+
+            let idx = currentSpeechIndex;
+            if (idx === -1) {
+                const pending = agendaList.findIndex(item => item.status === 'pending');
+                idx = pending !== -1 ? pending : agendaList.length - 1;
+            }
+
+            const item = agendaList[idx];
+            const total = item.duration * 60;
+            const remaining = currentSpeechIndex === idx ? (total - speechElapsedSeconds) : total;
+            const progress = currentSpeechIndex === idx ? Math.min(100, (speechElapsedSeconds / total) * 100) : 0;
+
+            let signalClass = '';
+            let timeColorClass = 'clr-default';
+            if (currentSpeechIndex === idx && item.status === 'running') {
+                const isShort = total <= 180;
+                const greenT = isShort ? 60 : 120;
+                const yellowT = isShort ? 30 : 60;
+                if (remaining <= 0) { signalClass = 'signal-red'; timeColorClass = 'clr-red'; }
+                else if (remaining <= yellowT) { signalClass = 'signal-yellow'; timeColorClass = 'clr-yellow'; }
+                else if (remaining <= greenT) { signalClass = 'signal-green'; timeColorClass = 'clr-green'; }
+            }
+
+            const actionBtn = item.status === 'pending'
+                ? `<button class="btn-lg btn-start" onclick="startSpeech(${idx})">开始</button>`
+                : item.status === 'running'
+                    ? `<button class="btn-lg btn-stop" onclick="stopSpeech(${idx})">结束</button>`
+                    : `<div class="btn-lg btn-done">✓ 已完成 · ${formatTime(item.actualDuration)}</div>`;
+
+            card.className = `speech-card ${signalClass}`;
+            card.innerHTML = `
+                <div class="card-progress">
+                    <div class="progress-row">
+                        <div class="progress-track"><div class="progress-fill" style="width:${progress}%"></div></div>
+                        <div class="progress-text">${idx + 1} / ${agendaList.length}</div>
+                    </div>
+                </div>
+                <div class="card-body">
+                    <div class="card-header">
+                        <div class="card-category">${categoryLabels[item.category] || item.category}</div>
+                        <div class="card-name">${item.name}${item.topic ? ` · ${item.topic}` : ''}</div>
+                    </div>
+                    <div class="card-time-area">
+                        <div class="remaining-label">剩余时间</div>
+                        <div class="remaining-value ${timeColorClass}" id="remaining-display">${formatTime(remaining)}</div>
+                    </div>
+                    <div class="time-stats">
+                        <div class="time-stat">
+                            <div class="ts-label">计划时长</div>
+                            <div class="ts-value">${formatTime(total)}</div>
+                        </div>
+                        <div class="time-stat">
+                            <div class="ts-label">实际用时</div>
+                            <div class="ts-value" id="actual-display">${item.status === 'completed' ? formatTime(item.actualDuration) : '--:--'}</div>
+                        </div>
+                    </div>
+                    <div class="signal-row">
+                        ${item.customReminders && item.customReminders.length > 0 ? item.customReminders.map((r, ri) => `<div class="signal-dot s-blue" id="sig-custom-${ri}"></div>`).join('') : ''}
+                        <div class="signal-dot s-green" id="sig-green"></div>
+                        <div class="signal-dot s-yellow" id="sig-yellow"></div>
+                        <div class="signal-dot s-red" id="sig-red"></div>
+                    </div>
+                    <div class="card-actions">${actionBtn}</div>
+                </div>
+            `;
+        }
+
+        function startSpeech(index) {
+            if (currentSpeechIndex !== -1 && agendaList[currentSpeechIndex].status === 'running') {
+                stopSpeech(currentSpeechIndex);
+            }
+            if (!meetingTimer && index === 0) {
+                startMeeting();
+            }
+            currentSpeechIndex = index;
+            const agenda = agendaList[index];
+            agenda.status = 'running';
+            agenda.bellRang = false;
+            agenda.customRemindersTriggered = [];
+            agenda.greenStartTime = null;
+            agenda.yellowStartTime = null;
+            agenda.startTimestamp = new Date();
+            speechStartTime = Date.now();
+            speechElapsedSeconds = 0;
+
+            speechTimer = setInterval(() => {
+                speechElapsedSeconds = Math.floor((Date.now() - speechStartTime) / 1000);
+                updateTimerDisplay(index);
+            }, 1000);
+
+            renderSpeechCard();
+        }
+
+        function updateTimerDisplay(index) {
+            const agenda = agendaList[index];
+            const total = agenda.duration * 60;
+            const remaining = total - speechElapsedSeconds;
+
+            const isShort = total <= 180;
+            const greenT = isShort ? 60 : 120;
+            const yellowT = isShort ? 30 : 60;
+            const bellT = isShort ? 15 : 30;
+            const colorDuration = 5000;
+            const now = Date.now();
+
+            const card = document.getElementById('speech-card');
+            const remainingEl = document.getElementById('remaining-display');
+            const actualEl = document.getElementById('actual-display');
+            const progressFill = card.querySelector('.progress-fill');
+
+            if (!remainingEl) return;
+
+            remainingEl.textContent = formatTime(remaining);
+            if (actualEl) actualEl.textContent = formatTime(speechElapsedSeconds);
+            if (progressFill) progressFill.style.width = Math.min(100, (speechElapsedSeconds / total) * 100) + '%';
+
+            card.classList.remove('signal-green', 'signal-yellow', 'signal-red', 'signal-blue');
+            remainingEl.classList.remove('clr-default', 'clr-green', 'clr-yellow', 'clr-red', 'clr-blue');
+
+            let signalClass = '';
+            let colorClass = 'clr-default';
+
+            if (remaining <= 0) {
+                signalClass = 'signal-red';
+                colorClass = 'clr-red';
+                if (Math.abs(remaining) === bellT && !agenda.bellRang) {
+                    playBell();
+                    agenda.bellRang = true;
+                }
+            } else if (remaining <= yellowT) {
+                if (!agenda.yellowStartTime) agenda.yellowStartTime = now;
+                if (now - agenda.yellowStartTime < colorDuration || remaining <= 10) {
+                    signalClass = 'signal-yellow';
+                    colorClass = 'clr-yellow';
+                }
+            } else if (remaining <= greenT) {
+                if (!agenda.greenStartTime) agenda.greenStartTime = now;
+                if (now - agenda.greenStartTime < colorDuration) {
+                    signalClass = 'signal-green';
+                    colorClass = 'clr-green';
+                }
+            } else if (agenda.customReminders && agenda.customReminders.length > 0) {
+                for (const r of agenda.customReminders) {
+                    if (remaining <= r && remaining > greenT) {
+                        const key = `custom_${r}`;
+                        if (!agenda[key]) agenda[key] = now;
+                        if (now - agenda[key] < colorDuration) {
+                            signalClass = 'signal-blue';
+                            colorClass = 'clr-blue';
+                            break;
+                        }
+                    }
+                }
+            }
+
+            if (signalClass) card.classList.add(signalClass);
+            if (colorClass) remainingEl.classList.add(colorClass);
+
+            const sigGreen = document.getElementById('sig-green');
+            const sigYellow = document.getElementById('sig-yellow');
+            const sigRed = document.getElementById('sig-red');
+
+            if (sigGreen) { sigGreen.classList.remove('lit', 'flash'); }
+            if (sigYellow) { sigYellow.classList.remove('lit', 'flash'); }
+            if (sigRed) { sigRed.classList.remove('lit', 'flash'); }
+
+            if (agenda.customReminders && agenda.customReminders.length > 0) {
+                agenda.customReminders.forEach((r, ri) => {
+                    const sigCustom = document.getElementById(`sig-custom-${ri}`);
+                    if (sigCustom) sigCustom.classList.remove('lit');
+                });
+            }
+
+            if (remaining > yellowT && remaining <= greenT) {
+                if (sigGreen) sigGreen.classList.add('lit');
+            } else if (remaining > 0 && remaining <= yellowT) {
+                if (sigYellow) sigYellow.classList.add('lit');
+            } else if (remaining <= 0) {
+                if (sigRed) { sigRed.classList.add('lit', 'flash'); }
+            }
+
+            if (agenda.customReminders && agenda.customReminders.length > 0 && remaining > greenT) {
+                agenda.customReminders.forEach((r, ri) => {
+                    if (remaining <= r && remaining > greenT) {
+                        const key = `custom_${r}`;
+                        if (agenda[key] && now - agenda[key] < colorDuration) {
+                            const sigCustom = document.getElementById(`sig-custom-${ri}`);
+                            if (sigCustom) sigCustom.classList.add('lit');
+                        }
+                    }
+                });
+            }
+        }
+
+        function stopSpeech(index) {
+            if (index < 0 || index >= agendaList.length) return;
+            if (speechTimer) {
+                clearInterval(speechTimer);
+                speechTimer = null;
+            }
+            const agenda = agendaList[index];
+            agenda.status = 'completed';
+            agenda.actualDuration = speechElapsedSeconds;
+            agenda.endTimestamp = new Date();
+
+            speechRecords.push({
+                ...agenda,
+                durationSeconds: agenda.duration * 60,
+                actualSeconds: speechElapsedSeconds,
+                overTime: Math.max(0, speechElapsedSeconds - agenda.duration * 60),
+                underTime: Math.max(0, agenda.duration * 60 - speechElapsedSeconds)
+            });
+
+            speechElapsedSeconds = 0;
+            currentSpeechIndex = -1;
+            renderSpeechCard();
+        }
+
+        function playBell() {
+            try {
+                const ctx = new (window.AudioContext || window.webkitAudioContext)();
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.frequency.value = 880;
+                osc.type = 'sine';
+                gain.gain.setValueAtTime(0.5, ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 1.5);
+                osc.start(ctx.currentTime);
+                osc.stop(ctx.currentTime + 1.5);
+            } catch (e) {}
+        }
+
+        function generateAnalysis() {
+            if (speechRecords.length === 0) {
+                alert('请先进行会议计时记录数据');
+                return;
+            }
+
+            const totalScheduled = agendaList.reduce((s, i) => s + i.duration * 60, 0);
+            const totalActual = speechRecords.reduce((s, i) => s + i.actualSeconds, 0);
+
+            let reasonableCount = 0;
+            let underutilizedCount = 0;
+            let overtimeCount = 0;
+
+            speechRecords.forEach(item => {
+                const remaining = item.durationSeconds - item.actualSeconds;
+                const isShort = item.durationSeconds <= 180;
+                const yellowT = isShort ? 30 : 60;
+                const greenT = isShort ? 60 : 120;
+
+                if (remaining < 0) {
+                    overtimeCount++;
+                } else if (remaining <= yellowT) {
+                    reasonableCount++;
+                } else if (remaining <= greenT + 10) {
+                    underutilizedCount++;
+                } else {
+                    underutilizedCount++;
+                }
+            });
+
+            const underCount = speechRecords.filter(i => i.underTime > 0).length;
+
+            document.getElementById('stat-total').textContent = formatTime(totalActual);
+            document.getElementById('stat-scheduled').textContent = formatTime(totalScheduled);
+            document.getElementById('stat-overtime').textContent = overtimeCount;
+            document.getElementById('stat-under').textContent = underCount;
+
+            const maxDur = Math.max(...speechRecords.map(i => Math.max(i.durationSeconds, i.actualSeconds)));
+            const chartBars = document.getElementById('chart-bars');
+            chartBars.innerHTML = speechRecords.map(item => {
+                const pct = (item.actualSeconds / maxDur) * 100;
+                const planPct = (item.durationSeconds / maxDur) * 100;
+                const remaining = item.durationSeconds - item.actualSeconds;
+                const isShort = item.durationSeconds <= 180;
+                const yellowT = isShort ? 30 : 60;
+                let cls = 'under';
+                if (remaining < 0) cls = 'over';
+                else if (remaining <= yellowT) cls = 'reasonable';
+                return `
+                    <div class="bar-col">
+                        <div class="bar-area">
+                            <div class="bar-fill ${cls}" style="height:${pct}%">
+                                ${cls === 'over' ? `<div class="bar-plan-line" style="bottom:${((item.durationSeconds / item.actualSeconds) * 100).toFixed(1)}%"></div>` : ''}
+                            </div>
+                        </div>
+                        <div class="bar-name">${item.name}</div>
+                    </div>
+                `;
+            }).join('');
+
+            const legendEl = document.getElementById('chart-legend');
+            if (legendEl) {
+                legendEl.innerHTML = `
+                    <div class="chart-legend-item"><div class="chart-legend-dot l-over"></div>超时</div>
+                    <div class="chart-legend-item"><div class="chart-legend-dot l-reasonable"></div>合理</div>
+                    <div class="chart-legend-item"><div class="chart-legend-dot l-under"></div>富裕</div>
+                `;
+            }
+
+            const analysis = [];
+            const totalDiff = speechRecords.reduce((s, i) => s + (i.actualSeconds - i.durationSeconds), 0);
+            if (totalDiff > 0) analysis.push({ icon: '⏰', title: '整体超时', desc: `超出计划 ${formatTime(totalDiff)}` });
+            else if (totalDiff < 0) analysis.push({ icon: '✅', title: '时间富裕', desc: `节省 ${formatTime(Math.abs(totalDiff))}` });
+
+            analysis.push({ icon: '🟡', title: '按时完成', desc: `${reasonableCount} 个演讲在黄牌~红牌之间结束，用时合理` });
+            analysis.push({ icon: '🟢', title: '可充分利用', desc: `${underutilizedCount} 个演讲在绿牌+10秒内结束，时间还可以更充分利用` });
+
+            const maxOver = speechRecords.reduce((m, i) => Math.max(m, i.overTime), 0);
+            if (maxOver > 0) {
+                const item = speechRecords.find(i => i.overTime === maxOver);
+                analysis.push({ icon: '🔴', title: '超时最多', desc: `${item.name} 超时 ${formatTime(maxOver)}` });
+            }
+
+            const maxUnder = speechRecords.reduce((m, i) => Math.max(m, i.underTime), 0);
+            if (maxUnder > 0) {
+                const item = speechRecords.find(i => i.underTime === maxUnder);
+                analysis.push({ icon: '🟢', title: '时间最充裕', desc: `${item.name} 节省 ${formatTime(maxUnder)}` });
+            }
+
+            const onTime = speechRecords.filter(i => Math.abs(i.actualSeconds - i.durationSeconds) <= i.durationSeconds * 0.1).length;
+            analysis.push({ icon: '🎯', title: '按时完成', desc: `${onTime} 个演讲按时完成，占比 ${Math.round(onTime / speechRecords.length * 100)}%` });
+
+            document.getElementById('analysis-list').innerHTML = analysis.map(a => `
+                <div class="a-item">
+                    <span class="a-icon">${a.icon}</span>
+                    <div>
+                        <div class="a-title">${a.title}</div>
+                        <div class="a-desc">${a.desc}</div>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function formatTimestamp(date) {
+            if (!date) return '--';
+            const d = new Date(date);
+            return `${d.getHours().toString().padStart(2,'0')}:${d.getMinutes().toString().padStart(2,'0')}:${d.getSeconds().toString().padStart(2,'0')}`;
+        }
+
+        function exportReport() {
+            if (speechRecords.length === 0) {
+                alert('请先进行会议计时记录数据');
+                return;
+            }
+
+            const meetingStart = meetingStartTimestamp ? formatTimestamp(meetingStartTimestamp) : '--';
+            const meetingEnd = speechRecords.length > 0 && speechRecords[speechRecords.length - 1].endTimestamp ? formatTimestamp(speechRecords[speechRecords.length - 1].endTimestamp) : '--';
+
+            let csv = '\uFEFF';
+            csv += '头马俱乐部会议用时报告\n\n';
+            csv += `会议开始时间,${meetingStart}\n`;
+            csv += `会议结束时间,${meetingEnd}\n`;
+            csv += `会议总时长,${formatTotalTime(meetingTotalSeconds)}\n`;
+            csv += `计划总时长,${formatTime(agendaList.reduce((s,i) => s + i.duration * 60, 0))}\n\n`;
+            csv += '序号,演讲人,主题,分类,计划时长(分),开始时间,结束时间,实际用时,超时/富裕\n';
+
+            speechRecords.forEach((item, i) => {
+                const start = formatTimestamp(item.startTimestamp);
+                const end = formatTimestamp(item.endTimestamp);
+                const diff = item.actualSeconds - item.durationSeconds;
+                const diffStr = diff > 0 ? `超时${formatTime(diff)}` : diff < 0 ? `富裕${formatTime(Math.abs(diff))}` : '准时';
+                csv += `${i+1},${item.name},${item.topic || ''},${categoryLabels[item.category] || item.category},${item.duration},${start},${end},${formatTime(item.actualSeconds)},${diffStr}\n`;
+            });
+
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `会议用时报告_${new Date().toLocaleDateString('zh-CN').replace(/\//g,'-')}.csv`;
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+
+        renderAgendaTable();
+    </script>
+</body>
+</html>

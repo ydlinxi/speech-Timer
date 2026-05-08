@@ -4,6 +4,9 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>头马俱乐部 · 会议计时</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-database.js"></script>
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700;800&display=swap');
 
@@ -304,55 +307,240 @@
 
         table {
             width: 100%;
-            border-collapse: collapse;
+            border-collapse: separate;
+            border-spacing: 0;
         }
 
         th {
-            position: sticky; top: 0;
-            padding: 10px 14px;
+            position: sticky; 
+            top: 0;
+            padding: 12px 16px;
             font-size: 11px;
             font-weight: 600;
             text-transform: uppercase;
             letter-spacing: 0.5px;
             color: var(--text-muted);
-            background: var(--surface-2);
+            background: linear-gradient(180deg, var(--surface-2) 0%, rgba(var(--surface-2), 0.95) 100%);
             text-align: left;
             border-bottom: 1px solid var(--border);
+            backdrop-filter: blur(8px);
+            z-index: 10;
         }
 
         td {
-            padding: 10px 14px;
+            padding: 14px 16px;
             font-size: 13px;
             border-bottom: 1px solid var(--border);
             color: var(--text);
+            transition: all 0.15s ease;
         }
 
+        tr {
+            transition: all 0.2s ease;
+            cursor: default;
+        }
+        
         tr:last-child td { border-bottom: none; }
-        tr:hover td { background: rgba(255,255,255,0.02); }
+        
+        tr:hover td { 
+            background: rgba(108, 99, 255, 0.03);
+        }
+        
+        tr.editing td {
+            background: rgba(108, 99, 255, 0.06);
+        }
+        
+        tr.editing {
+            box-shadow: inset 0 0 0 1px var(--accent);
+        }
 
         .cat-badge {
-            display: inline-block;
-            padding: 2px 10px;
+            display: inline-flex;
+            align-items: center;
+            padding: 3px 12px;
             border-radius: 20px;
             font-size: 11px;
             font-weight: 600;
             background: var(--surface-2);
             color: var(--accent);
             border: 1px solid rgba(108,99,255,0.2);
+            transition: all 0.2s ease;
+        }
+        
+        .cat-badge:hover {
+            background: rgba(108,99,255,0.15);
+            border-color: rgba(108,99,255,0.4);
+        }
+
+        .editable-cell {
+            cursor: pointer;
+            transition: all 0.2s ease;
+            border-radius: 6px;
+            padding: 6px 10px;
+            margin: -6px -10px;
+            position: relative;
+        }
+        
+        .editable-cell:hover {
+            background: rgba(108, 99, 255, 0.1);
+            box-shadow: inset 0 0 0 1px rgba(108, 99, 255, 0.3);
+        }
+        
+        .editable-cell.editing {
+            background: rgba(108, 99, 255, 0.15);
+            box-shadow: inset 0 0 0 2px var(--accent);
+            animation: editPulse 1s ease-in-out infinite;
+        }
+        
+        @keyframes editPulse {
+            0%, 100% { box-shadow: inset 0 0 0 2px var(--accent); }
+            50% { box-shadow: inset 0 0 0 2px var(--accent), 0 0 0 6px rgba(108, 99, 255, 0.1); }
         }
 
         .btn-del {
-            padding: 4px 12px;
+            padding: 5px 14px;
             background: transparent;
             border: 1px solid rgba(255,23,68,0.3);
             color: var(--red);
             border-radius: var(--radius-xs);
             font-size: 12px;
             cursor: pointer;
+            transition: all 0.2s ease;
+            font-family: inherit;
+            opacity: 0;
+            transform: translateX(8px);
+        }
+        
+        tr:hover .btn-del {
+            opacity: 1;
+            transform: translateX(0);
+        }
+        
+        .btn-del:hover { 
+            background: var(--red-dim);
+            border-color: var(--red);
+        }
+
+        /* 编辑输入框样式 */
+        .edit-input, .edit-select {
+            width: 100%;
+            max-width: 200px;
+            padding: 8px 12px;
+            border: 2px solid var(--accent);
+            border-radius: 6px;
+            font-size: 13px;
+            font-family: inherit;
+            background: var(--surface-2);
+            color: var(--text-primary);
+            outline: none;
+            transition: all 0.2s ease;
+            box-shadow: 0 0 0 3px rgba(108, 99, 255, 0.1);
+        }
+        
+        .edit-input:focus, .edit-select:focus {
+            border-color: var(--accent);
+            box-shadow: 0 0 0 4px rgba(108, 99, 255, 0.2);
+        }
+        
+        .edit-input-number {
+            max-width: 80px;
+            text-align: center;
+        }
+        
+        .edit-input-time {
+            max-width: 100px;
+        }
+        
+        .edit-input-reminders {
+            max-width: 150px;
+        }
+        
+        .edit-select {
+            max-width: 140px;
+            cursor: pointer;
+        }
+        
+        .edit-input::placeholder {
+            color: var(--text-muted);
+            opacity: 0.6;
+        }
+
+        /* 提醒时间节点样式 */
+        .reminders-cell {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            flex-wrap: wrap;
+            min-width: 180px;
+        }
+
+        .rem-indicator {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 48px;
+            height: 24px;
+            padding: 0 8px;
+            border-radius: 4px;
+            font-size: 11px;
+            font-weight: 600;
+            font-family: 'JetBrains Mono', monospace;
+            transition: all 0.2s ease;
+        }
+
+        .rem-green {
+            background: rgba(0, 230, 118, 0.15);
+            color: #00e676;
+            border: 1px solid rgba(0, 230, 118, 0.3);
+        }
+
+        .rem-yellow {
+            background: rgba(255, 234, 0, 0.15);
+            color: #ffe000;
+            border: 1px solid rgba(255, 234, 0, 0.3);
+        }
+
+        .rem-red {
+            background: rgba(255, 23, 68, 0.15);
+            color: #ff1744;
+            border: 1px solid rgba(255, 23, 68, 0.3);
+        }
+
+        .rem-extra {
+            background: rgba(68, 138, 255, 0.15);
+            color: #448aff;
+            border: 1px solid rgba(68, 138, 255, 0.3);
+        }
+
+        /* 编辑容器样式 */
+        .reminders-edit-container {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            width: 100%;
+        }
+
+        .reminders-hint {
+            font-size: 11px;
+            color: var(--text-muted);
+            padding: 4px 8px;
+            background: var(--surface-2);
+            border-radius: 4px;
+        }
+
+        .btn-edit {
+            padding: 4px 12px;
+            background: transparent;
+            border: 1px solid rgba(108,99,255,0.3);
+            color: var(--accent);
+            border-radius: var(--radius-xs);
+            font-size: 12px;
+            cursor: pointer;
             transition: all 0.2s;
             font-family: inherit;
+            margin-right: 4px;
         }
-        .btn-del:hover { background: var(--red-dim); }
+        .btn-edit:hover { background: var(--accent-dim); }
 
         .empty-state {
             display: flex;
@@ -954,8 +1142,8 @@
             <div id="panel-agenda" class="tab-panel active agenda-panel">
                 <div class="agenda-toolbar">
                     <button class="btn btn-primary" onclick="openModal()">+ 添加议程</button>
-                    <label class="btn btn-outline" for="file-input">导入议程</label>
-                    <input type="file" id="file-input" accept=".csv" style="display:none">
+                    <label class="btn btn-outline" for="file-input">导入议程 (CSV/XLSX)</label>
+                    <input type="file" id="file-input" accept=".csv,.xlsx,.xls" style="display:none">
                     <button class="btn btn-outline" onclick="downloadTemplate()">下载模板</button>
                     <div class="agenda-meta">
                         <div class="duration-input-group">
@@ -970,15 +1158,18 @@
                         <thead>
                             <tr>
                                 <th style="width:40px">#</th>
-                                <th>演讲人</th>
-                                <th>主题</th>
-                                <th>分类</th>
+                                <th style="width:80px">开始时间</th>
+                                <th style="width:80px">结束时间</th>
+                                <th>活动内容</th>
+                                <th style="width:80px">角色</th>
+                                <th style="width:80px">姓名</th>
                                 <th style="width:80px">时长</th>
-                                <th style="width:60px">操作</th>
+                                <th>提醒时间节点</th>
+                                <th style="width:80px">操作</th>
                             </tr>
                         </thead>
                         <tbody id="agenda-body">
-                            <tr><td colspan="5">
+                            <tr><td colspan="9">
                                 <div class="empty-state">
                                     <div class="icon">📋</div>
                                     <div>暂无议程，点击「添加议程」开始</div>
@@ -1025,7 +1216,8 @@
 
     <div class="modal-overlay" id="modal-overlay">
         <div class="modal">
-            <h3>添加演讲议程</h3>
+            <h3 id="modal-title">添加演讲议程</h3>
+            <input type="hidden" id="edit-id" value="">
             <div class="field">
                 <label>演讲人姓名</label>
                 <input type="text" id="speaker-name" placeholder="输入姓名">
@@ -1054,9 +1246,9 @@
                 <input type="number" id="speech-duration" min="1" max="120" value="5">
             </div>
             <div class="field">
-                <label>前置提醒（剩余秒数，逗号分隔）</label>
-                <input type="text" id="custom-reminders" placeholder="例如：300,180">
-                <div class="hint">仅添加前置提醒颜色牌，不改变原有绿/黄/红阈值和响铃规则</div>
+                <label>自定义提醒节点（剩余秒数，逗号分隔）</label>
+                <input type="text" id="custom-reminders" placeholder="例如：300, 180, 90">
+                <div class="hint">添加任意数量的自定义提醒节点，显示为蓝色信号点，不改变原有绿/黄/红阈值和响铃规则</div>
             </div>
             <div class="modal-actions">
                 <button class="btn btn-cancel" onclick="closeModal()">取消</button>
@@ -1077,6 +1269,191 @@
         let speechRecords = [];
         let meetingPlannedDuration = 0;
         let meetingStartTimestamp = null;
+
+        const STORAGE_KEY = 'toastmasters_agenda_data';
+        const FIREBASE_CONFIG = {
+            apiKey: "AIzaSyD8j5F8h8Z2mX7e6r9T4wQ6p3N2o1M8l9K7k0J1L6G5H4F3D2S1A0",
+            authDomain: "toastmasters-timer-12345.firebaseapp.com",
+            databaseURL: "https://toastmasters-timer-12345-default-rtdb.firebaseio.com",
+            projectId: "toastmasters-timer-12345",
+            storageBucket: "toastmasters-timer-12345.appspot.com",
+            messagingSenderId: "123456789012",
+            appId: "1:123456789012:web:abcdef1234567890"
+        };
+
+        let firebaseApp = null;
+        let database = null;
+        let isSyncing = false;
+        let syncListener = null;
+
+        function initFirebase() {
+            try {
+                firebaseApp = firebase.initializeApp(FIREBASE_CONFIG);
+                database = firebase.database();
+                return true;
+            } catch (e) {
+                console.error('Firebase初始化失败:', e);
+                return false;
+            }
+        }
+
+        function getTodayString() {
+            const today = new Date();
+            return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+        }
+
+        function loadAgendaData() {
+            try {
+                const stored = localStorage.getItem(STORAGE_KEY);
+                if (stored) {
+                    const data = JSON.parse(stored);
+                    if (data.date === getTodayString() && data.agendaList) {
+                        agendaList = data.agendaList;
+                        speechRecords = data.speechRecords || [];
+                        meetingPlannedDuration = data.meetingPlannedDuration || 0;
+                        document.getElementById('meeting-duration-input').value = meetingPlannedDuration || 60;
+                        renderAgendaTable();
+                        renderSpeechCard();
+                        return true;
+                    }
+                }
+            } catch (e) {
+                console.error('加载数据失败:', e);
+            }
+            clearOldData();
+            return false;
+        }
+
+        function saveAgendaData() {
+            try {
+                const data = {
+                    date: getTodayString(),
+                    agendaList: agendaList,
+                    speechRecords: speechRecords,
+                    meetingPlannedDuration: meetingPlannedDuration,
+                    meetingTotalSeconds: meetingTotalSeconds,
+                    currentSpeechIndex: currentSpeechIndex,
+                    speechElapsedSeconds: speechElapsedSeconds,
+                    isMeetingRunning: meetingTimer !== null,
+                    isSpeechRunning: speechTimer !== null,
+                    meetingStartTimestamp: meetingStartTimestamp ? meetingStartTimestamp.toISOString() : null
+                };
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+                
+                if (database) {
+                    database.ref('meetings/' + getTodayString()).set(data);
+                }
+            } catch (e) {
+                console.error('保存数据失败:', e);
+            }
+        }
+
+        function clearOldData() {
+            try {
+                localStorage.removeItem(STORAGE_KEY);
+                agendaList = [];
+                speechRecords = [];
+                meetingPlannedDuration = 0;
+                meetingTotalSeconds = 0;
+                currentSpeechIndex = -1;
+                speechElapsedSeconds = 0;
+                document.getElementById('meeting-duration-input').value = 60;
+                renderAgendaTable();
+                renderSpeechCard();
+                
+                if (database) {
+                    database.ref('meetings/' + getTodayString()).remove();
+                }
+            } catch (e) {
+                console.error('清除数据失败:', e);
+            }
+        }
+
+        function startRealTimeSync() {
+            if (!database) return;
+            
+            const todayRef = database.ref('meetings/' + getTodayString());
+            
+            todayRef.on('value', function(snapshot) {
+                if (isSyncing) return;
+                
+                const data = snapshot.val();
+                if (data && data.date === getTodayString()) {
+                    isSyncing = true;
+                    
+                    agendaList = data.agendaList || [];
+                    speechRecords = data.speechRecords || [];
+                    meetingPlannedDuration = data.meetingPlannedDuration || 0;
+                    meetingTotalSeconds = data.meetingTotalSeconds || 0;
+                    currentSpeechIndex = data.currentSpeechIndex || -1;
+                    speechElapsedSeconds = data.speechElapsedSeconds || 0;
+                    
+                    document.getElementById('meeting-duration-input').value = meetingPlannedDuration || 60;
+                    document.getElementById('meeting-time').textContent = formatTotalTime(meetingTotalSeconds);
+                    
+                    if (data.isMeetingRunning && !meetingTimer) {
+                        startMeetingFromSync(data);
+                    }
+                    
+                    if (data.isSpeechRunning && !speechTimer && currentSpeechIndex >= 0) {
+                        startSpeechFromSync(data);
+                    }
+                    
+                    renderAgendaTable();
+                    renderSpeechCard();
+                    
+                    isSyncing = false;
+                }
+            });
+        }
+
+        function startMeetingFromSync(data) {
+            if (meetingTimer) return;
+            
+            meetingStartTime = Date.now() - meetingTotalSeconds * 1000;
+            meetingTimer = setInterval(() => {
+                meetingTotalSeconds = Math.floor((Date.now() - meetingStartTime) / 1000);
+                document.getElementById('meeting-time').textContent = formatTotalTime(meetingTotalSeconds);
+                saveAgendaData();
+            }, 1000);
+        }
+
+        function startSpeechFromSync(data) {
+            if (speechTimer) return;
+            if (currentSpeechIndex < 0 || currentSpeechIndex >= agendaList.length) return;
+            
+            const agenda = agendaList[currentSpeechIndex];
+            agenda.status = 'running';
+            
+            speechStartTime = Date.now() - speechElapsedSeconds * 1000;
+            speechTimer = setInterval(() => {
+                speechElapsedSeconds = Math.floor((Date.now() - speechStartTime) / 1000);
+                updateTimerDisplay(currentSpeechIndex);
+                saveAgendaData();
+            }, 1000);
+        }
+
+        function loadAgendaData() {
+            try {
+                const stored = localStorage.getItem(STORAGE_KEY);
+                if (stored) {
+                    const data = JSON.parse(stored);
+                    if (data.date === getTodayString() && data.agendaList) {
+                        agendaList = data.agendaList;
+                        speechRecords = data.speechRecords || [];
+                        meetingPlannedDuration = data.meetingPlannedDuration || 0;
+                        document.getElementById('meeting-duration-input').value = meetingPlannedDuration || 60;
+                        renderAgendaTable();
+                        renderSpeechCard();
+                        return true;
+                    }
+                }
+            } catch (e) {
+                console.error('加载数据失败:', e);
+            }
+            clearOldData();
+            return false;
+        }
 
         const categoryLabels = {
             prepared: '备稿演讲',
@@ -1101,6 +1478,8 @@
 
         function closeModal() {
             document.getElementById('modal-overlay').classList.remove('open');
+            document.getElementById('edit-id').value = '';
+            document.getElementById('modal-title').textContent = '添加演讲议程';
             document.getElementById('speaker-name').value = '';
             document.getElementById('speech-topic').value = '';
             document.getElementById('speech-category').value = 'prepared';
@@ -1110,6 +1489,30 @@
             document.getElementById('custom-reminders').value = '';
         }
 
+        function editAgenda(id) {
+            const item = agendaList.find(a => a.id === id);
+            if (!item) return;
+            
+            document.getElementById('edit-id').value = id;
+            document.getElementById('modal-title').textContent = '编辑演讲议程';
+            document.getElementById('speaker-name').value = item.name;
+            document.getElementById('speech-topic').value = item.topic;
+            
+            if (categoryLabels[item.category]) {
+                document.getElementById('speech-category').value = item.category;
+                document.getElementById('custom-category').style.display = 'none';
+            } else {
+                document.getElementById('speech-category').value = '__custom';
+                document.getElementById('custom-category').style.display = 'block';
+                document.getElementById('custom-category').value = item.category;
+            }
+            
+            document.getElementById('speech-duration').value = item.duration;
+            document.getElementById('custom-reminders').value = item.customReminders.join(',');
+            
+            document.getElementById('modal-overlay').classList.add('open');
+        }
+
         function toggleCustomCategory() {
             const sel = document.getElementById('speech-category');
             const custom = document.getElementById('custom-category');
@@ -1117,6 +1520,7 @@
         }
 
         function saveAgenda() {
+            const editId = parseInt(document.getElementById('edit-id').value);
             const name = document.getElementById('speaker-name').value.trim();
             const topic = document.getElementById('speech-topic').value.trim();
             const sel = document.getElementById('speech-category').value;
@@ -1136,58 +1540,313 @@
                     .sort((a, b) => b - a);
             }
 
-            agendaList.push({
-                id: Date.now(),
-                name,
-                topic,
-                category,
-                duration,
-                customReminders,
-                actualDuration: 0,
-                status: 'pending',
-                bellRang: false,
-                customRemindersTriggered: [],
-                greenStartTime: null,
-                yellowStartTime: null
-            });
+            if (editId) {
+                // 编辑模式：更新现有议程
+                const index = agendaList.findIndex(a => a.id === editId);
+                if (index !== -1) {
+                    agendaList[index] = {
+                        ...agendaList[index],
+                        name,
+                        topic,
+                        category,
+                        duration,
+                        customReminders
+                    };
+                }
+            } else {
+                // 添加模式：创建新议程
+                agendaList.push({
+                    id: Date.now(),
+                    name,
+                    topic,
+                    category,
+                    duration,
+                    customReminders,
+                    actualDuration: 0,
+                    status: 'pending',
+                    bellRang: false,
+                    customRemindersTriggered: [],
+                    greenStartTime: null,
+                    yellowStartTime: null
+                });
+            }
 
             renderAgendaTable();
             closeModal();
+            saveAgendaData();
         }
 
         function deleteAgenda(id) {
             agendaList = agendaList.filter(item => item.id !== id);
             renderAgendaTable();
+            saveAgendaData();
         }
 
         function renderAgendaTable() {
             const tbody = document.getElementById('agenda-body');
             if (agendaList.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="6"><div class="empty-state"><div class="icon">📋</div><div>暂无议程，点击「添加议程」开始</div></div></td></tr>';
+                tbody.innerHTML = '<tr><td colspan="9"><div class="empty-state"><div class="icon">📋</div><div>暂无议程，点击「添加议程」开始</div></div></td></tr>';
                 return;
             }
-            tbody.innerHTML = agendaList.map((item, i) => `
-                <tr>
+            tbody.innerHTML = agendaList.map((item, i) => {
+                // 显示提醒时间节点：统一格式显示完整规则
+                const duration = item.duration;
+                const greenSec = duration <= 3 ? 60 : 120;
+                const yellowSec = duration <= 3 ? 30 : 60;
+                
+                // 合并所有提醒节点并排序（按剩余时间从大到小）
+                const allReminders = [...item.customReminders, greenSec, yellowSec, 0];
+                const sortedReminders = [...new Set(allReminders)].sort((a, b) => b - a);
+                
+                // 生成提醒节点显示
+                reminders = sortedReminders.map(r => {
+                    if (r === greenSec) return `<span class="rem-indicator rem-green">绿${r}s</span>`;
+                    if (r === yellowSec) return `<span class="rem-indicator rem-yellow">黄${r}s</span>`;
+                    if (r === 0) return `<span class="rem-indicator rem-red">红${r}s</span>`;
+                    return `<span class="rem-indicator rem-extra">+${r}s</span>`;
+                }).join('');
+                return `
+                <tr data-id="${item.id}">
                     <td style="color:var(--text-muted)">${i + 1}</td>
-                    <td style="font-weight:600">${item.name}</td>
-                    <td style="color:var(--text-muted);font-size:12px;max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${item.topic || '-'}</td>
-                    <td><span class="cat-badge">${categoryLabels[item.category] || item.category}</span></td>
-                    <td style="font-family:'JetBrains Mono',monospace;font-weight:600">${item.duration} 分钟</td>
-                    <td><button class="btn-del" onclick="deleteAgenda(${item.id})">删除</button></td>
+                    <td class="editable-cell" data-field="startTime" style="font-family:'JetBrains Mono',monospace">${item.startTime || '-'}</td>
+                    <td class="editable-cell" data-field="endTime" style="font-family:'JetBrains Mono',monospace">${item.endTime || '-'}</td>
+                    <td class="editable-cell" data-field="topic" style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${item.topic || '-'}</td>
+                    <td class="editable-cell" data-field="role">${item.role || '-'}</td>
+                    <td class="editable-cell" data-field="name" style="font-weight:600">${item.name}</td>
+                    <td class="editable-cell" data-field="duration" style="font-family:'JetBrains Mono',monospace;font-weight:600">${item.duration} 分钟</td>
+                    <td class="editable-cell reminders-cell" data-field="customReminders" title="点击编辑自定义提醒节点（如：300, 180, 90）">${reminders}</td>
+                    <td>
+                        <button class="btn-del" onclick="deleteAgenda(${item.id})">删除</button>
+                    </td>
                 </tr>
-            `).join('');
+            `;
+            }).join('');
+            
+            // 添加单元格点击编辑事件
+            document.querySelectorAll('.editable-cell').forEach(cell => {
+                cell.addEventListener('click', function(e) {
+                    // 防止事件冒泡
+                    e.stopPropagation();
+                    
+                    const row = this.parentElement;
+                    const id = parseInt(row.dataset.id);
+                    const field = this.dataset.field;
+                    const originalValue = this.textContent.trim();
+                    
+                    // 获取当前议程项（在创建输入框之前定义）
+                    const item = agendaList.find(a => a.id === id);
+                    if (!item) return;
+                    
+                    // 添加编辑状态类
+                    this.classList.add('editing');
+                    row.classList.add('editing');
+                    
+                    // 创建编辑输入框
+                    let input;
+                    if (field === 'category') {
+                        // 分类使用下拉框
+                        input = document.createElement('select');
+                        input.className = 'edit-select';
+                        Object.keys(categoryLabels).forEach(key => {
+                            const option = document.createElement('option');
+                            option.value = key;
+                            option.textContent = categoryLabels[key];
+                            option.selected = key === item.category;
+                            input.appendChild(option);
+                        });
+                    } else if (field === 'duration') {
+                        // 时长使用数字输入
+                        const numValue = parseInt(originalValue);
+                        input = document.createElement('input');
+                        input.type = 'number';
+                        input.min = '1';
+                        input.max = '999';
+                        input.value = isNaN(numValue) ? '5' : numValue;
+                        input.className = 'edit-input edit-input-number';
+                    } else if (field === 'customReminders') {
+                        // 提醒时间节点 - 创建友好的编辑区域
+                        const editContainer = document.createElement('div');
+                        editContainer.className = 'reminders-edit-container';
+                        
+                        const inputField = document.createElement('input');
+                        inputField.type = 'text';
+                        inputField.placeholder = '追加节点（秒）';
+                        inputField.title = '输入逗号分隔的秒数，如：300, 180';
+                        inputField.value = item.customReminders.join(', ');
+                        inputField.className = 'edit-input edit-input-reminders';
+                        
+                        const hint = document.createElement('div');
+                        hint.className = 'reminders-hint';
+                        hint.textContent = '基础规则：' + (item.duration <= 3 ? '绿60s/黄30s/红0s' : '绿120s/黄60s/红0s');
+                        
+                        editContainer.appendChild(inputField);
+                        editContainer.appendChild(hint);
+                        input = editContainer;
+                    } else if (field === 'startTime' || field === 'endTime') {
+                        // 时间字段
+                        input = document.createElement('input');
+                        input.type = 'time';
+                        input.value = originalValue === '-' ? '' : originalValue;
+                        input.className = 'edit-input edit-input-time';
+                    } else {
+                        // 其他字段使用普通输入框
+                        input = document.createElement('input');
+                        input.type = 'text';
+                        input.value = originalValue === '-' ? '' : originalValue;
+                        input.className = 'edit-input';
+                    }
+                    
+                    // 保存编辑
+                    const saveEdit = () => {
+                        const item = agendaList.find(a => a.id === id);
+                        if (!item) return;
+                        
+                        // 获取实际输入值（处理容器情况）
+                        let inputElement = input;
+                        if (input.classList && input.classList.contains('reminders-edit-container')) {
+                            inputElement = input.querySelector('input');
+                        }
+                        let newValue = inputElement.value.trim();
+                        
+                        switch(field) {
+                            case 'name':
+                                item.name = newValue || '未命名';
+                                break;
+                            case 'topic':
+                                item.topic = newValue;
+                                break;
+                            case 'role':
+                                item.role = newValue;
+                                break;
+                            case 'category':
+                                item.category = newValue;
+                                break;
+                            case 'duration':
+                                item.duration = Math.max(1, parseInt(newValue) || 5);
+                                newValue = `${item.duration} 分钟`;
+                                break;
+                            case 'startTime':
+                                item.startTime = newValue;
+                                break;
+                            case 'endTime':
+                                item.endTime = newValue;
+                                break;
+                            case 'customReminders':
+                                if (newValue) {
+                                    item.customReminders = newValue.split(/[，,;；\s]+/)
+                                        .map(s => parseInt(s.trim()))
+                                        .filter(n => !isNaN(n) && n > 0)
+                                        .sort((a, b) => b - a);
+                                } else {
+                                    item.customReminders = [];
+                                }
+                                // 不设置newValue，让renderAgendaTable重新渲染
+                                break;
+                        }
+                        
+                        // 移除编辑状态类
+                        this.classList.remove('editing');
+                        row.classList.remove('editing');
+                        
+                        renderAgendaTable();
+                        saveAgendaData();
+                    };
+                    
+                    // 取消编辑
+                    const cancelEdit = () => {
+                        // 移除编辑状态类
+                        this.classList.remove('editing');
+                        row.classList.remove('editing');
+                        
+                        this.textContent = originalValue;
+                    };
+                    
+                    // 获取实际输入元素用于事件绑定
+                    const inputElement = input.classList && input.classList.contains('reminders-edit-container') 
+                        ? input.querySelector('input') 
+                        : input;
+                    
+                    // 绑定事件
+                    inputElement.addEventListener('keydown', function(e) {
+                        if (e.key === 'Enter') {
+                            saveEdit();
+                        } else if (e.key === 'Escape') {
+                            cancelEdit();
+                        } else if (e.key === 'Tab') {
+                            e.preventDefault();
+                            saveEdit();
+                            // 尝试聚焦到下一个可编辑单元格
+                            const cells = row.querySelectorAll('.editable-cell');
+                            const currentIndex = Array.from(cells).indexOf(cell);
+                            if (currentIndex < cells.length - 1) {
+                                setTimeout(() => cells[currentIndex + 1].click(), 50);
+                            }
+                        }
+                    });
+                    
+                    inputElement.addEventListener('blur', function() {
+                        // 延迟保存，防止快速切换时误触发
+                        setTimeout(saveEdit, 100);
+                    });
+                    
+                    // 替换为输入框
+                    this.textContent = '';
+                    this.appendChild(input);
+                    
+                    // 聚焦输入框并选中内容
+                    setTimeout(() => {
+                        // 如果是容器，找到里面的实际输入框
+                        let focusTarget = input;
+                        if (input.classList && input.classList.contains('reminders-edit-container')) {
+                            focusTarget = input.querySelector('input');
+                        }
+                        
+                        if (focusTarget) {
+                            focusTarget.focus();
+                            if (focusTarget.type === 'text' || focusTarget.type === 'number') {
+                                focusTarget.select();
+                            }
+                        }
+                    }, 0);
+                });
+            });
         }
 
         function downloadTemplate() {
             let csv = '\uFEFF';
-            csv += '演讲人姓名,演讲主题,演讲分类,时长(分钟),前置提醒(秒,逗号分隔)\n';
-            csv += '张三,破冰演讲,备稿演讲,4,\n';
-            csv += '李四,即兴演讲1,即兴演讲,2,\n';
-            csv += '王五,评估报告,评估演讲,3,\n';
-            csv += '赵六,备稿演讲2,备稿演讲,7,300,180\n';
+            // 包含完整提取字段的模板
+            csv += '开始时间,结束时间,活动内容,角色,姓名,时间,备注\n';
+            csv += '19:30,19:35,进场/暖场,接待官,阿钟,5,会员接待\n';
+            csv += '19:35,19:36,主持人介绍,主持人,赫玄,1,开场介绍\n';
+            csv += '19:36,19:37,时间官介绍,时间官,绮梦,1,时间规则说明\n';
+            csv += '19:37,19:45,破冰游戏,破冰师,毛毛,8,互动环节\n';
+            csv += '19:45,19:52,《给妈妈的一封信》,通关者,阿钟,7,Pathways-L1P2\n';
+            csv += '19:52,19:59,《我的第一次演讲》,备稿者,春夏,7,Pro备稿\n';
+            csv += '19:59,20:06,即兴演讲环节,TT老师,晓华,7,Table Topics\n';
+            csv += '20:06,20:13,备稿点评,点评师,总统,7,对阿钟演讲点评\n';
+            csv += '20:13,20:20,茶歇/合影,全体,,7,休息交流\n';
+            csv += '20:20,20:35,工作坊,主讲人,陈老师,15,主题分享\n';
+            csv += '20:35,20:42,颁奖环节,主席,Elim,7,颁发最佳奖项\n';
+            csv += '20:42,20:50,整体反馈,总点评,大伟,8,会议总结\n';
+            csv += '20:50,21:00,下期预告,主持人,赫玄,10,介绍下期会议\n';
             csv += '\n';
-            csv += '分类选项：备稿演讲 / 即兴演讲 / 评估演讲 / Table Topics / 角色报告 / 其他 / (自定义)\n';
-            csv += '前置提醒：仅添加前置提醒颜色牌，不改变原有绿/黄/红阈值和响铃规则\n';
+            csv += '=== 模板说明 ===\n';
+            csv += '1. 开始时间/结束时间：格式为 HH:MM\n';
+            csv += '2. 活动内容：活动名称或项目名称\n';
+            csv += '3. 角色：备稿者/主持人/点评师/时间官/总点评/破冰师/接待官/语法官/哼哈官等\n';
+            csv += '4. 姓名：参与人员姓名\n';
+            csv += '5. 时间：时长（分钟），支持数字或 "5min"、"30mins" 格式\n';
+            csv += '6. 备注：项目要求说明或其他备注信息\n';
+            csv += '\n';
+            csv += '=== 活动类型自动分类 ===\n';
+            csv += '- Pathways备稿：包含 "Pathways" 或 "L1P/L2P/L3P"\n';
+            csv += '- Pro备稿：包含 "Pro" 或 "PRO"\n';
+            csv += '- 破冰游戏：包含 "破冰"\n';
+            csv += '- 点评反馈：包含 "点评"\n';
+            csv += '- 即兴环节：包含 "即兴" 或 "Table Topics"\n';
+            csv += '- 茶歇：包含 "茶歇" 或 "合影"\n';
+            csv += '- 工作坊：包含 "工作坊"\n';
+            csv += '- 颁奖：包含 "颁奖" 或 "抽奖"\n';
             const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
@@ -1201,68 +1860,691 @@
             const file = e.target.files[0];
             if (!file) return;
 
-            const reader = new FileReader();
-            reader.onload = function(ev) {
-                const text = ev.target.result.replace(/^\uFEFF/, '');
-                const lines = text.split(/\r?\n/).filter(l => l.trim());
-                if (lines.length < 2) {
-                    alert('CSV文件内容为空或格式不正确');
-                    return;
-                }
-
-                const header = lines[0].split(',').map(h => h.trim());
-                const nameIdx = header.findIndex(h => h.includes('姓名') || h.includes('演讲人'));
-                const topicIdx = header.findIndex(h => h.includes('主题'));
-                const catIdx = header.findIndex(h => h.includes('分类'));
-                const durIdx = header.findIndex(h => h.includes('时长'));
-                const remindIdx = header.findIndex(h => h.includes('提醒') || h.includes('remind'));
-
-                if (nameIdx === -1 || durIdx === -1) {
-                    alert('CSV格式不正确，请确保包含"演讲人姓名"和"时长"列');
-                    return;
-                }
-
-                let count = 0;
-                for (let i = 1; i < lines.length; i++) {
-                    const cols = parseCSVLine(lines[i]);
-                    if (cols.length <= Math.max(nameIdx, durIdx)) continue;
-
-                    const name = (cols[nameIdx] || '').trim();
-                    const duration = parseInt((cols[durIdx] || '').trim());
-                    if (!name || isNaN(duration) || duration <= 0) continue;
-
-                    const topic = topicIdx !== -1 ? (cols[topicIdx] || '').trim() : '';
-                    let category = catIdx !== -1 ? (cols[catIdx] || '').trim() : 'other';
-
-                    const catMap = {
-                        '备稿演讲': 'prepared', '即兴演讲': 'impromptu', '评估演讲': 'evaluation',
-                        'Table Topics': 'tabletopics', '角色报告': 'role', '其他': 'other'
-                    };
-                    if (catMap[category]) category = catMap[category];
-
-                    let customReminders = [];
-                    if (remindIdx !== -1 && cols[remindIdx]) {
-                        customReminders = cols[remindIdx].split(/[，,;；]/)
-                            .map(s => parseInt(s.trim()))
-                            .filter(n => !isNaN(n) && n > 0)
-                            .sort((a, b) => b - a);
+            const fileName = file.name.toLowerCase();
+            if (fileName.endsWith('.xlsx') || fileName.endsWith('.xls')) {
+                // 处理 Excel 文件
+                const reader = new FileReader();
+                reader.onload = function(ev) {
+                    try {
+                        const data = new Uint8Array(ev.target.result);
+                        console.log('Excel文件大小:', data.length, 'bytes');
+                        
+                        const workbook = XLSX.read(data, { 
+                            type: 'array',
+                            cellFormula: true,
+                            cellHTML: false,
+                            cellStyles: false,
+                            cellText: true
+                        });
+                        
+                        console.log('Workbook:', workbook);
+                        
+                        if (!workbook || !workbook.SheetNames || workbook.SheetNames.length === 0) {
+                            throw new Error('Excel 文件中没有工作表');
+                        }
+                        
+                        const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+                        const jsonData = XLSX.utils.sheet_to_json(firstSheet, { 
+                            header: 1, 
+                            raw: false,
+                            defval: ''
+                        });
+                        
+                        console.log('解析数据行数:', jsonData.length);
+                        if (jsonData.length > 0) {
+                            console.log('第一行(表头):', jsonData[0]);
+                        }
+                        
+                        if (!jsonData || jsonData.length < 2) {
+                            throw new Error('Excel文件内容为空或格式不正确');
+                        }
+                        
+                        processImportData(jsonData);
+                    } catch (err) {
+                        console.error('Excel解析错误:', err);
+                        alert('解析Excel文件失败：' + err.message + '\n\n技术信息:\n' + err.stack + '\n\n建议：\n1. 确保文件是有效的 .xlsx 或 .xls 格式\n2. 尝试将文件另存为 CSV 格式后再导入\n3. 检查文件是否损坏或加密');
                     }
-
-                    agendaList.push({
-                        id: Date.now() + i,
-                        name, topic, category, duration, customReminders,
-                        actualDuration: 0, status: 'pending', bellRang: false,
-                        customRemindersTriggered: [], greenStartTime: null, yellowStartTime: null
-                    });
-                    count++;
-                }
-
-                renderAgendaTable();
-                alert(`成功导入 ${count} 条议程`);
-            };
-            reader.readAsText(file, 'utf-8');
+                };
+                reader.readAsArrayBuffer(file);
+            } else {
+                // 处理 CSV 文件
+                const reader = new FileReader();
+                reader.onload = function(ev) {
+                    const text = ev.target.result.replace(/^\uFEFF/, '');
+                    const lines = text.split(/\r?\n/).filter(l => l.trim());
+                    if (lines.length < 2) {
+                        alert('CSV文件内容为空或格式不正确');
+                        return;
+                    }
+                    
+                    // 转换为二维数组格式
+                    const jsonData = lines.map(line => parseCSVLine(line));
+                    processImportData(jsonData);
+                };
+                reader.readAsText(file, 'utf-8');
+            }
             e.target.value = '';
         });
+
+        function processImportData(data) {
+            // 提取会议元信息
+            const meetingMeta = extractMeetingMeta(data);
+            console.log('会议元信息:', meetingMeta);
+            
+            // 找到议程表头位置
+            const agendaStartInfo = findAgendaHeader(data);
+            if (agendaStartInfo.headerRow === -1) {
+                alert('未找到有效的议程数据表头');
+                return;
+            }
+            
+            const header = data[agendaStartInfo.headerRow].map(h => String(h || '').trim());
+            console.log('议程表头:', header);
+            
+            // 解析列索引
+            const colIndices = parseColumnIndices(header);
+            console.log('列索引:', colIndices);
+            
+            // 提取议程明细
+            const agendaItems = extractAgendaItems(data, agendaStartInfo.headerRow + 1, colIndices);
+            console.log('议程明细:', agendaItems);
+            
+            // 提取其他信息
+            const extra = extractExtraInfo(data);
+            console.log('其他信息:', extra);
+            
+            // 转换为系统议程格式并导入
+            importToSystem(agendaItems);
+        }
+        
+        // 提取会议元信息
+        function extractMeetingMeta(data) {
+            const meta = {
+                club_name: null,
+                meeting_no: null,
+                meeting_theme: null,
+                meeting_date: null,
+                start_time: null,
+                end_time: null,
+                offline_address: null,
+                online_room: null,
+                current_manager: null,
+                next_manager: null,
+                fee_info: null
+            };
+            
+            for (let i = 0; i < Math.min(15, data.length); i++) {
+                const row = data[i];
+                if (!row || row.length === 0) continue;
+                
+                const rowText = row.map(cell => String(cell || '').trim()).join('||');
+                
+                // 提取俱乐部名称
+                if (!meta.club_name && (rowText.includes('AACTP') || rowText.includes('培训师俱乐部') || rowText.includes('Toastmasters'))) {
+                    for (const cell of row) {
+                        const text = String(cell || '').trim();
+                        if (text.includes('俱乐部') || text.includes('AACTP')) {
+                            meta.club_name = text;
+                            break;
+                        }
+                    }
+                }
+                
+                // 提取会议期数
+                if (!meta.meeting_no) {
+                    const match = rowText.match(/(第\d+期)/);
+                    if (match) meta.meeting_no = match[1];
+                }
+                
+                // 提取会议主题
+                if (!meta.meeting_theme) {
+                    for (const cell of row) {
+                        const text = String(cell || '').trim();
+                        if (text.includes('主题') && text.length > 4) {
+                            const themeMatch = text.match(/主题[：:]\s*(.+)/) || text.match(/——\s*(.+)/);
+                            if (themeMatch) {
+                                meta.meeting_theme = themeMatch[1].trim();
+                            } else if (text.length > 4) {
+                                meta.meeting_theme = text.replace(/主题[：:]/g, '').trim();
+                            }
+                        }
+                    }
+                }
+                
+                // 提取日期
+                if (!meta.meeting_date) {
+                    for (const cell of row) {
+                        const text = String(cell || '').trim();
+                        const dateMatch = text.match(/(\d{4})[\-/年](\d{1,2})[\-/月](\d{1,2})日?/);
+                        if (dateMatch) {
+                            meta.meeting_date = `${dateMatch[1]}-${String(dateMatch[2]).padStart(2, '0')}-${String(dateMatch[3]).padStart(2, '0')}`;
+                            break;
+                        }
+                    }
+                }
+                
+                // 提取时间
+                if (!meta.start_time || !meta.end_time) {
+                    for (const cell of row) {
+                        const text = String(cell || '').trim();
+                        const timeRangeMatch = text.match(/(\d{1,2}:\d{2})[\s\-~至]+(\d{1,2}:\d{2})/);
+                        if (timeRangeMatch) {
+                            meta.start_time = timeRangeMatch[1];
+                            meta.end_time = timeRangeMatch[2];
+                            break;
+                        }
+                    }
+                }
+                
+                // 提取地址
+                if (!meta.offline_address && (rowText.includes('地址') || rowText.includes('大厦') || rowText.includes('中心'))) {
+                    for (const cell of row) {
+                        const text = String(cell || '').trim();
+                        if (text.includes('广州市') || text.includes('地址') || text.includes('大厦')) {
+                            meta.offline_address = text;
+                            break;
+                        }
+                    }
+                }
+                
+                // 提取线上会议室
+                if (!meta.online_room && (rowText.includes('腾讯会议') || rowText.includes('会议号'))) {
+                    for (const cell of row) {
+                        const text = String(cell || '').trim();
+                        if (text.includes('腾讯') || text.includes('会议')) {
+                            meta.online_room = text;
+                            break;
+                        }
+                    }
+                }
+                
+                // 提取会议经理
+                if (!meta.current_manager && rowText.includes('本期会议经理')) {
+                    for (let j = 0; j < row.length; j++) {
+                        const text = String(row[j] || '').trim();
+                        if (text.includes('本期会议经理') && j + 1 < row.length) {
+                            meta.current_manager = String(row[j + 1] || '').trim();
+                            break;
+                        }
+                    }
+                }
+                
+                // 提取下期经理
+                if (!meta.next_manager && (rowText.includes('下期') || rowText.includes('下下周'))) {
+                    for (const cell of row) {
+                        const text = String(cell || '').trim();
+                        if (text.includes('下期') || text.includes('总统筹')) {
+                            meta.next_manager = text;
+                            break;
+                        }
+                    }
+                }
+                
+                // 提取收费信息
+                if (!meta.fee_info && (rowText.includes('收费') || rowText.includes('免费') || rowText.includes('元/位'))) {
+                    for (const cell of row) {
+                        const text = String(cell || '').trim();
+                        if (text.includes('会员') || text.includes('收费')) {
+                            meta.fee_info = text;
+                            break;
+                        }
+                    }
+                }
+            }
+            
+            return meta;
+        }
+        
+        // 查找议程表头位置
+        function findAgendaHeader(data) {
+            let headerRow = -1;
+            let startRow = 0;
+            
+            // 先跳过标题区域
+            for (let i = 0; i < Math.min(20, data.length); i++) {
+                const row = data[i];
+                if (!row || row.length === 0) continue;
+                
+                const rowText = row.map(cell => String(cell || '').trim()).join('');
+                if (!rowText) continue;
+                
+                if (rowText.length > 120 || rowText.includes('AACTP') && rowText.length > 20) {
+                    startRow = i + 1;
+                }
+            }
+            
+            // 从startRow开始找表头
+            for (let i = startRow; i < Math.min(startRow + 20, data.length); i++) {
+                const row = data[i];
+                if (!row || row.length === 0) continue;
+                
+                const rowText = row.map(cell => String(cell || '').trim()).join('').toLowerCase();
+                
+                if (rowText.includes('开始时间') || 
+                    rowText.includes('活动内容') ||
+                    (rowText.includes('姓名') && rowText.includes('角色')) ||
+                    (rowText.includes('时间') && rowText.includes('备注'))) {
+                    headerRow = i;
+                    break;
+                }
+            }
+            
+            return { headerRow, startRow };
+        }
+        
+        // 解析列索引
+        function parseColumnIndices(header) {
+            const indices = {
+                start_time: -1,
+                end_time: -1,
+                activity_name: -1,
+                role: -1,
+                person_name: -1,
+                duration: -1,
+                notes: -1
+            };
+            
+            console.log('原始表头:', header);
+            
+            // 第一遍：识别主要列
+            for (let j = 0; j < header.length; j++) {
+                const h = String(header[j] || '').trim().toLowerCase();
+                console.log(`列${j}: "${h}"`);
+                
+                // 开始时间
+                if (indices.start_time === -1 && (h.includes('开始') || h === '19:00')) {
+                    indices.start_time = j;
+                    console.log(`识别到开始时间列: 列${j}`);
+                }
+                
+                // 结束时间
+                if (indices.end_time === -1 && (h.includes('结束') || h.includes('结束时间'))) {
+                    indices.end_time = j;
+                    console.log(`识别到结束时间列: 列${j}`);
+                }
+                
+                // 角色
+                if (indices.role === -1 && (h.includes('角色') || h.includes('职务'))) {
+                    indices.role = j;
+                    console.log(`识别到角色列: 列${j}`);
+                }
+                
+                // 姓名
+                if (indices.person_name === -1 && (h.includes('姓名') || h.includes('名'))) {
+                    indices.person_name = j;
+                    console.log(`识别到姓名列: 列${j}`);
+                }
+                
+                // 活动内容
+                if (indices.activity_name === -1 && (h.includes('活动内容') || h.includes('内容') || 
+                    h.includes('项目') || h.includes('主题'))) {
+                    indices.activity_name = j;
+                    console.log(`识别到活动内容列: 列${j}`);
+                }
+                
+                // 时长
+                if (indices.duration === -1 && (h.includes('时间') || h.includes('时长') || 
+                    h.includes('分钟') || h.includes('mins')) && 
+                      !h.includes('开始') && !h.includes('结束')) {
+                    indices.duration = j;
+                    console.log(`识别到时长列: 列${j}`);
+                }
+                
+                // 备注
+                if (indices.notes === -1 && (h.includes('备注') || h.includes('说明'))) {
+                    indices.notes = j;
+                    console.log(`识别到备注列: 列${j}`);
+                }
+            }
+            
+            // 第二遍：处理合并单元格情况，从数据特征推断
+            if (indices.person_name === -1) {
+                console.log('未识别到姓名列，尝试从数据特征推断');
+                for (let j = 0; j < header.length; j++) {
+                    const h = String(header[j] || '').trim();
+                    // 检查是否是单个中文字符（如合并单元格后的子表头）
+                    if (h.length === 1 && /[\u4e00-\u9fa5]/.test(h)) {
+                        indices.person_name = j;
+                        console.log(`通过单字符特征推断姓名列: 列${j} = "${h}"`);
+                        break;
+                    }
+                }
+            }
+            
+            // 如果活动内容列识别到了开始时间的位置，重新查找
+            if (indices.activity_name !== -1) {
+                const activityHeader = String(header[indices.activity_name] || '').trim().toLowerCase();
+                if (activityHeader.includes('开始') || activityHeader.includes('时间')) {
+                    // 活动内容通常在开始/结束时间之后，尝试向后查找
+                    for (let j = Math.max(indices.start_time, indices.end_time) + 1; j < header.length; j++) {
+                        const h = String(header[j] || '').trim().toLowerCase();
+                        if (!h.includes('开始') && !h.includes('结束') && !h.includes('时间')) {
+                            indices.activity_name = j;
+                            console.log(`重新识别活动内容列: 列${j}`);
+                            break;
+                        }
+                    }
+                }
+            }
+            
+            console.log('最终列索引:', indices);
+            return indices;
+        }
+        
+        // Excel时间序列号转时间格式
+        function excelTimeToHHMM(excelTime) {
+            if (typeof excelTime === 'number' && excelTime > 0 && excelTime < 1) {
+                const hours = Math.floor(excelTime * 24);
+                const minutes = Math.floor((excelTime * 24 - hours) * 60);
+                return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
+            }
+            return null;
+        }
+        
+        // 判断活动类型
+        function classifyActivityType(name) {
+            if (!name) return '其他';
+            
+            const lower = name.toLowerCase();
+            if (lower.includes('pathways') || lower.includes('l1p') || lower.includes('l2p') || lower.includes('l3p')) {
+                return 'Pathways备稿';
+            } else if (lower.includes('pro')) {
+                return 'Pro备稿';
+            } else if (lower.includes('破冰')) {
+                return '破冰游戏';
+            } else if (lower.includes('点评')) {
+                return '点评反馈';
+            } else if (lower.includes('茶歇') || lower.includes('合影')) {
+                return '茶歇';
+            } else if (lower.includes('工作坊')) {
+                return '工作坊';
+            } else if (lower.includes('颁奖') || lower.includes('抽奖')) {
+                return '颁奖';
+            } else if (lower.includes('反馈') || lower.includes('总结')) {
+                return '整体反馈';
+            } else if (lower.includes('即兴') || lower.includes('table topics')) {
+                return '即兴环节';
+            } else if (lower.includes('开场') || lower.includes('介绍')) {
+                return '开场介绍';
+            }
+            
+            return '其他';
+        }
+        
+        // 提取议程明细
+        function extractAgendaItems(data, startRow, indices) {
+            const items = [];
+            let seq = 1;
+            
+            // 如果某些列未识别到，从数据行推断
+            const inferredIndices = { ...indices };
+            
+            // 检查是否存在合并单元格情况（如"参与者"下面有角色和姓名）
+            if (indices.person_name === -1) {
+                // 查看表头中是否有"参与者"，如果有，后面几列可能是角色和姓名
+                for (let j = 0; j < data[startRow - 1]?.length; j++) {
+                    const h = String(data[startRow - 1][j] || '').trim();
+                    if (h.includes('参与者') || h.includes('参与人')) {
+                        // "参与者"后面通常是角色和姓名列
+                        console.log(`发现合并单元格"${h}"在列${j}，尝试向后查找角色和姓名列`);
+                        for (let k = j + 1; k < Math.min(j + 5, data[startRow - 1].length); k++) {
+                            const subHeader = String(data[startRow - 1][k] || '').trim();
+                            if (subHeader.includes('角色') || subHeader.includes('职务')) {
+                                inferredIndices.role = k;
+                                console.log(`识别到角色列: 列${k} = "${subHeader}"`);
+                            } else if (subHeader.includes('姓名') || subHeader.includes('名')) {
+                                inferredIndices.person_name = k;
+                                console.log(`识别到姓名列: 列${k} = "${subHeader}"`);
+                            }
+                        }
+                        break;
+                    }
+                }
+            }
+            
+            // 如果角色和姓名还是未识别到，从数据行推断（跳过表头行）
+            // 从startRow + 1开始，因为startRow可能是表头行
+            for (let i = startRow + 1; i < Math.min(startRow + 6, data.length); i++) {
+                const row = data[i];
+                if (!row || row.length === 0) continue;
+                
+                for (let j = 0; j < row.length; j++) {
+                    const cell = String(row[j] || '').trim();
+                    if (!cell) continue;
+                    
+                    // 推断开始时间列：包含时间格式
+                    if (inferredIndices.start_time === -1 && /^\d{1,2}:\d{2}$/.test(cell)) {
+                        inferredIndices.start_time = j;
+                        console.log(`从数据推断开始时间列: 列${j} = "${cell}"`);
+                    }
+                    
+                    // 推断结束时间列：包含时间格式（不在开始时间列）
+                    if (inferredIndices.end_time === -1 && 
+                        /^\d{1,2}:\d{2}$/.test(cell) && j !== inferredIndices.start_time) {
+                        inferredIndices.end_time = j;
+                        console.log(`从数据推断结束时间列: 列${j} = "${cell}"`);
+                    }
+                    
+                    // 推断角色列：已知角色名称（优先识别）
+                    if (inferredIndices.role === -1 && 
+                        ['主持人', '时间官', '语法官', '哼哈官', '接待官', '总点评', '点评师', '破冰师', 'TT老师', '主席', '通关者', '主讲人', '备稿者', '评估师'].includes(cell)) {
+                        inferredIndices.role = j;
+                        console.log(`从数据推断角色列: 列${j} = "${cell}"`);
+                    }
+                    
+                    // 推断姓名列：2-4个中文字符，不是角色名
+                    if (inferredIndices.person_name === -1 && 
+                        cell.length >= 2 && cell.length <= 4 && 
+                        /^[\u4e00-\u9fa5]+$/.test(cell) &&
+                        !['主持人', '时间官', '语法官', '哼哈官', '接待官', '总点评', '点评师', '破冰师', 'TT老师', '主席', '通关者', '主讲人', '备稿者', '评估师', '全体', '官员'].includes(cell)) {
+                        inferredIndices.person_name = j;
+                        console.log(`从数据推断姓名列: 列${j} = "${cell}"`);
+                    }
+                    
+                    // 推断时长列：包含数字和时间单位
+                    if (inferredIndices.duration === -1 && 
+                        (/^\d+$/.test(cell) || cell.toLowerCase().includes('min'))) {
+                        inferredIndices.duration = j;
+                        console.log(`从数据推断时长列: 列${j} = "${cell}"`);
+                    }
+                }
+            }
+            
+            console.log('推断后的列索引:', inferredIndices);
+            
+            // 如果活动内容未识别到，尝试找到最长文本的列（不在已识别的列中）
+            if (inferredIndices.activity_name === -1) {
+                for (let j = 0; j < data[startRow]?.length; j++) {
+                    if (j !== inferredIndices.start_time && 
+                        j !== inferredIndices.end_time &&
+                        j !== inferredIndices.person_name &&
+                        j !== inferredIndices.duration &&
+                        j !== inferredIndices.role) {
+                        inferredIndices.activity_name = j;
+                        console.log(`推断活动内容列: 列${j}`);
+                        break;
+                    }
+                }
+            }
+            
+            // 使用推断后的索引提取数据（从startRow + 1开始，跳过表头行）
+            for (let i = startRow + 1; i < data.length; i++) {
+                const row = data[i];
+                if (!row || row.length === 0) continue;
+                
+                // 检查是否为空行
+                const rowText = row.map(cell => String(cell || '').trim()).join('');
+                if (!rowText) continue;
+                
+                // 检查是否是板块标题
+                if (rowText.includes('环节') && rowText.length < 15) {
+                    continue;
+                }
+                
+                // 检查是否是表头行（包含"角色"、"姓名"等关键词）
+                if (rowText.includes('角色') || rowText.includes('姓名') || 
+                    rowText.includes('活动内容') || rowText.includes('开始时间')) {
+                    continue;
+                }
+                
+                // 提取数据
+                const item = {
+                    seq: seq++,
+                    start_time: null,
+                    end_time: null,
+                    duration_minutes: null,
+                    activity_type: '其他',
+                    activity_name: null,
+                    role: null,
+                    person_name: null,
+                    notes: null
+                };
+                
+                // 开始时间
+                if (inferredIndices.start_time !== -1 && row[inferredIndices.start_time]) {
+                    const val = String(row[inferredIndices.start_time]).trim();
+                    const timeMatch = val.match(/(\d{1,2}:\d{2})/);
+                    if (timeMatch) {
+                        item.start_time = timeMatch[1];
+                    }
+                }
+                
+                // 结束时间
+                if (inferredIndices.end_time !== -1 && row[inferredIndices.end_time]) {
+                    const val = String(row[inferredIndices.end_time]).trim();
+                    const timeMatch = val.match(/(\d{1,2}:\d{2})/);
+                    if (timeMatch) {
+                        item.end_time = timeMatch[1];
+                    }
+                }
+                
+                // 活动内容
+                if (inferredIndices.activity_name !== -1 && row[inferredIndices.activity_name]) {
+                    item.activity_name = String(row[inferredIndices.activity_name]).trim();
+                    item.activity_type = classifyActivityType(item.activity_name);
+                }
+                
+                // 角色
+                if (inferredIndices.role !== -1 && row[inferredIndices.role]) {
+                    item.role = String(row[inferredIndices.role]).trim();
+                }
+                
+                // 姓名
+                if (inferredIndices.person_name !== -1 && row[inferredIndices.person_name]) {
+                    item.person_name = String(row[inferredIndices.person_name]).trim();
+                }
+                
+                // 时长
+                if (inferredIndices.duration !== -1 && row[inferredIndices.duration]) {
+                    const val = String(row[inferredIndices.duration]).trim();
+                    const numMatch = val.match(/\d+/);
+                    if (numMatch) {
+                        item.duration_minutes = parseInt(numMatch[0]);
+                    }
+                }
+                
+                // 备注
+                if (inferredIndices.notes !== -1 && row[inferredIndices.notes]) {
+                    item.notes = String(row[inferredIndices.notes]).trim();
+                }
+                
+                // 如果没有时长，尝试计算
+                if (!item.duration_minutes && item.start_time && item.end_time) {
+                    const [sh, sm] = item.start_time.split(':').map(Number);
+                    const [eh, em] = item.end_time.split(':').map(Number);
+                    item.duration_minutes = (eh - sh) * 60 + (em - sm);
+                }
+                
+                // 至少有活动内容或角色才添加，且排除只包含"角色"、"姓名"等表头关键词的行
+                if ((item.activity_name || item.role) && 
+                    !item.activity_name?.includes('角色') && 
+                    !item.activity_name?.includes('姓名')) {
+                    items.push(item);
+                }
+            }
+            
+            return items;
+        }
+        
+        // 提取其他信息
+        function extractExtraInfo(data) {
+            const extra = {
+                notices: [],
+                next_role_booking: null,
+                education_system: null
+            };
+            
+            for (let i = 0; i < data.length; i++) {
+                const row = data[i];
+                if (!row || row.length === 0) continue;
+                
+                const rowText = row.map(cell => String(cell || '').trim()).join('');
+                
+                // 注意事项
+                if (rowText.includes('注意') || rowText.includes('须知')) {
+                    extra.notices.push(rowText);
+                }
+                
+                // 下期预约
+                if (!extra.next_role_booking && rowText.includes('下期') && rowText.includes('角色')) {
+                    extra.next_role_booking = rowText;
+                }
+                
+                // 教育体系
+                if (!extra.education_system && (rowText.includes('Pathways') || rowText.includes('Pro'))) {
+                    extra.education_system = rowText;
+                }
+            }
+            
+            return extra;
+        }
+        
+        // 导入到系统议程格式
+        function importToSystem(agendaItems) {
+            const catMap = {
+                '备稿者': 'prepared', '主持人': 'role', '点评师': 'evaluation',
+                '时间官': 'role', '总点评': 'evaluation', '破冰师': 'role',
+                '接待官': 'role', '语法官': 'role', '哼哈官': 'role',
+                '介绍官': 'role', '访谈主持': 'role', '通关者': 'prepared',
+                '主讲人': 'prepared', '全体': 'role', '官员': 'role',
+                'TT老师': 'role', '主席': 'role'
+            };
+            
+            let count = 0;
+            for (const item of agendaItems) {
+                // 过滤无效行：至少需要活动内容或角色
+                if (!item.activity_name && !item.role) continue;
+                
+                // 姓名优先使用person_name，不回退到activity_name
+                const name = item.person_name || '未分配';
+                const category = catMap[item.role] || 
+                    (item.activity_type.includes('备稿') ? 'prepared' : 
+                     item.activity_type.includes('点评') ? 'evaluation' : 'role');
+                const duration = item.duration_minutes || 5;
+                
+                agendaList.push({
+                    id: Date.now() + count,
+                    name: name,
+                    topic: item.activity_name || '',
+                    role: item.role || '',
+                    startTime: item.start_time || '',
+                    endTime: item.end_time || '',
+                    category: category,
+                    duration: duration,
+                    customReminders: [],
+                    actualDuration: 0,
+                    status: 'pending',
+                    bellRang: false,
+                    customRemindersTriggered: [],
+                    greenStartTime: null,
+                    yellowStartTime: null
+                });
+                count++;
+            }
+            
+            renderAgendaTable();
+            alert(`成功导入 ${count} 条议程`);
+        }
 
         function parseCSVLine(line) {
             const result = [];
@@ -1287,6 +2569,7 @@
             const val = parseInt(document.getElementById('meeting-duration-input').value);
             if (!isNaN(val) && val > 0) {
                 meetingPlannedDuration = val;
+                saveAgendaData();
                 alert(`会议计划时长已设置为 ${val} 分钟`);
             } else {
                 alert('请输入有效的会议时长');
@@ -1315,13 +2598,16 @@
             meetingTimer = setInterval(() => {
                 meetingTotalSeconds = Math.floor((Date.now() - meetingStartTime) / 1000);
                 document.getElementById('meeting-time').textContent = formatTotalTime(meetingTotalSeconds);
+                saveAgendaData();
             }, 1000);
+            saveAgendaData();
         }
 
         function stopMeeting() {
             if (meetingTimer) {
                 clearInterval(meetingTimer);
                 meetingTimer = null;
+                saveAgendaData();
             }
         }
 
@@ -1345,6 +2631,7 @@
             currentSpeechIndex = -1;
             speechElapsedSeconds = 0;
             renderSpeechCard();
+            saveAgendaData();
         }
 
         function renderSpeechCard() {
@@ -1443,9 +2730,11 @@
             speechTimer = setInterval(() => {
                 speechElapsedSeconds = Math.floor((Date.now() - speechStartTime) / 1000);
                 updateTimerDisplay(index);
+                saveAgendaData();
             }, 1000);
 
             renderSpeechCard();
+            saveAgendaData();
         }
 
         function updateTimerDisplay(index) {
@@ -1497,15 +2786,17 @@
                     colorClass = 'clr-green';
                 }
             } else if (agenda.customReminders && agenda.customReminders.length > 0) {
-                for (const r of agenda.customReminders) {
-                    if (remaining <= r && remaining > greenT) {
-                        const key = `custom_${r}`;
-                        if (!agenda[key]) agenda[key] = now;
-                        if (now - agenda[key] < colorDuration) {
-                            signalClass = 'signal-blue';
-                            colorClass = 'clr-blue';
-                            break;
-                        }
+                // 支持自定义提醒节点在任意位置触发（不仅仅是绿牌之前）
+                // 找到当前剩余时间最近的自定义提醒节点
+                const activeReminder = agenda.customReminders.filter(r => remaining <= r)
+                    .sort((a, b) => b - a)[0]; // 找最大的满足条件的节点（最近触发的）
+                
+                if (activeReminder) {
+                    const key = `custom_${activeReminder}`;
+                    if (!agenda[key]) agenda[key] = now;
+                    if (now - agenda[key] < colorDuration) {
+                        signalClass = 'signal-blue';
+                        colorClass = 'clr-blue';
                     }
                 }
             }
@@ -1536,9 +2827,10 @@
                 if (sigRed) { sigRed.classList.add('lit', 'flash'); }
             }
 
-            if (agenda.customReminders && agenda.customReminders.length > 0 && remaining > greenT) {
+            if (agenda.customReminders && agenda.customReminders.length > 0) {
+                // 支持自定义提醒节点在任意位置点亮（不仅仅是绿牌之前）
                 agenda.customReminders.forEach((r, ri) => {
-                    if (remaining <= r && remaining > greenT) {
+                    if (remaining <= r) {
                         const key = `custom_${r}`;
                         if (agenda[key] && now - agenda[key] < colorDuration) {
                             const sigCustom = document.getElementById(`sig-custom-${ri}`);
@@ -1571,6 +2863,7 @@
             speechElapsedSeconds = 0;
             currentSpeechIndex = -1;
             renderSpeechCard();
+            saveAgendaData();
         }
 
         function playBell() {
@@ -1732,7 +3025,11 @@
             URL.revokeObjectURL(url);
         }
 
-        renderAgendaTable();
+        document.addEventListener('DOMContentLoaded', function() {
+            initFirebase();
+            loadAgendaData();
+            startRealTimeSync();
+        });
 
 
     </script>
